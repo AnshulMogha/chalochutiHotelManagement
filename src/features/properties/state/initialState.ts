@@ -60,6 +60,8 @@ export const initialState: FormStateType = {
   },
   financeAndLegalInfo: {
     gstin: "",
+    businessName: "",
+    businessAddress: "",
   },
 };
 

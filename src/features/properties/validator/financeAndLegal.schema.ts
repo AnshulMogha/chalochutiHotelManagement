@@ -40,6 +40,16 @@ export const financeAndLegalSchema = z.object({
       });
     }
   }),
+  businessName: z
+    .string()
+    .trim()
+    .min(1, "Business name is required")
+    .max(200, "Business name must be at most 200 characters"),
+  businessAddress: z
+    .string()
+    .trim()
+    .min(1, "Business address is required")
+    .max(500, "Business address must be at most 500 characters"),
 });
 
 export type FinanceAndLegalSchema = z.infer<typeof financeAndLegalSchema>;

@@ -109,7 +109,7 @@ export function FinanceFieldWrap({
   return (
     <div
       className={cn(
-        "rounded-md border px-2.5 py-2",
+        "min-w-0 rounded-md border px-2.5 py-2",
         panel[theme],
         className,
       )}

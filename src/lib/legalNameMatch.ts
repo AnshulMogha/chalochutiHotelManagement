@@ -37,4 +37,11 @@ export const BANK_HOLDER_LEGAL_NAME_MISMATCH_MESSAGE =
   "Bank account holder name does not match your verified legal name as per GST/PAN records. Please enter the correct bank account holder name.";
 
 export const BANK_HOLDER_LEGAL_NAME_MISSING_MESSAGE =
-  "Verified legal name is missing. Complete agency GST/PAN details before submitting bank details.";
+  "Verified legal name is missing. Complete business GST/PAN details before submitting bank details.";
+
+/** Hotels: account holder is always the verified GST legal name (businessName). */
+export function hotelAccountHolderFromLegalName(
+  businessName: string | null | undefined,
+): string {
+  return String(businessName ?? "").trim();
+}

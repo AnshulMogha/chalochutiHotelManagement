@@ -126,6 +126,11 @@ export function Topbar({ onSidebarToggle, isSidebarOpen = true }: TopbarProps) {
     location.pathname === ROUTES.REPORTS.NET_EARNINGS;
   const isHotelPayoutMisPage =
     location.pathname === ROUTES.REPORTS.HOTEL_PAYOUTS;
+  const isHotelCommissionReportPage =
+    location.pathname === ROUTES.REPORTS.HOTEL_COMMISSION ||
+    location.pathname === ROUTES.REPORTS.HOTEL_FINANCIAL_REPORTS;
+  const isHotelTcsTdsReportPage =
+    location.pathname === ROUTES.REPORTS.HOTEL_TCS_TDS;
   const usesInReportHotelFilter =
     canUseCrossHotelReportFilter(user?.roles) &&
     (isPromotionReportPage ||
@@ -156,6 +161,8 @@ export function Topbar({ onSidebarToggle, isSidebarOpen = true }: TopbarProps) {
       (isInventoryAllocationReportPage && !usesInReportHotelFilter) ||
       (isNetEarningsReportPage && !usesInReportHotelFilter) ||
       (isHotelPayoutMisPage && !usesInReportHotelFilter) ||
+      isHotelCommissionReportPage ||
+      isHotelTcsTdsReportPage ||
       isDocumentReviewPage ||
       isMyPropertiesPage);
   const hotelIdFromUrl = searchParams.get("hotelId");

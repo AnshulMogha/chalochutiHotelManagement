@@ -15,6 +15,10 @@ import {
   canViewSupplierSettlement,
   canViewVendorBeneficiaryMis,
   canViewVendorBankVerificationMis,
+  canViewHotelGstChangeMis,
+  canViewHotelCommissionReports,
+  canGenerateHotelCommissionReports,
+  canViewAgentCommissionInvoices,
   canVerifyHotelBank,
   canModerateReviews,
   canManageHotelReviews,
@@ -270,11 +274,12 @@ export function canEditModule(
 ): boolean {
   if (!user) return true;
   if (isSuperAdmin(user.roles) && module === "MY_TEAM") return false;
-  if (
-    module === "PROPERTY_FINANCE" &&
-    (isSuperAdmin(user.roles) || isPlatformAccountantRole(user.roles))
-  ) {
-    return false;
+  // Super Admin may update property finance fields (including GSTIN/PAN).
+  // Platform FM / accountant are view-only on Finance — they approve/reject via MIS.
+  // Hotel owners remain editable via permission bypass below, with GSTIN/PAN locked
+  // in FinanceTab + API.
+  if (module === "PROPERTY_FINANCE" && isSuperAdmin(user.roles)) {
+    return true;
   }
   if (hasPermissionBypass(user)) return true;
   if (isHotelBdRole(user.roles)) {
@@ -292,7 +297,7 @@ export function canEditModule(
   return !!permission?.canEdit;
 }
 
-/** Hotel Owner / staff may edit finance details; Super Admin & platform finance roles verify only. */
+/** Hotel Owner / hotel accountant / Super Admin may edit finance. Platform FM/accountant are view-only. */
 export function canEditHotelFinanceDetails(user: User | null): boolean {
   return canEditModule(user, "PROPERTY_FINANCE");
 }
@@ -333,6 +338,20 @@ function isSettlementPath(pathname: string): boolean {
   return (
     pathname === "/finance/settlements" ||
     pathname.startsWith("/finance/settlements/")
+  );
+}
+
+function isMonthlyCommissionProcessingPath(pathname: string): boolean {
+  return (
+    pathname === ROUTES.FINANCE.MONTHLY_COMMISSION_PROCESSING ||
+    pathname.startsWith(`${ROUTES.FINANCE.MONTHLY_COMMISSION_PROCESSING}/`)
+  );
+}
+
+function isAgentCommissionInvoicePath(pathname: string): boolean {
+  return (
+    pathname === ROUTES.FINANCE.AGENT_COMMISSION_INVOICES ||
+    pathname.startsWith(`${ROUTES.FINANCE.AGENT_COMMISSION_INVOICES}/`)
   );
 }
 
@@ -424,7 +443,8 @@ function canViewAnyReportPath(user: User | null): boolean {
     canViewSalesManagerReports(user?.roles) ||
     canViewHotelBookingFinancialMis(user?.roles) ||
     canViewVendorBeneficiaryMis(user?.roles) ||
-    canViewVendorBankVerificationMis(user?.roles)
+    canViewVendorBankVerificationMis(user?.roles) ||
+    canViewHotelCommissionReports(user?.roles)
   );
 }
 
@@ -470,8 +490,24 @@ function canViewReportsPath(user: User | null, pathOnly: string): boolean {
     ) {
       return canViewVendorBeneficiaryMis(user?.roles);
     }
-    if (pathOnly === ROUTES.REPORTS.VENDOR_BANK_VERIFICATION) {
+    if (
+      pathOnly === ROUTES.REPORTS.VENDOR_BANK_VERIFICATION ||
+      pathOnly.startsWith(`${ROUTES.REPORTS.VENDOR_BANK_VERIFICATION}/`)
+    ) {
       return canViewVendorBankVerificationMis(user?.roles);
+    }
+    if (
+      pathOnly === ROUTES.REPORTS.HOTEL_GST_CHANGE ||
+      pathOnly.startsWith(`${ROUTES.REPORTS.HOTEL_GST_CHANGE}/`)
+    ) {
+      return canViewHotelGstChangeMis(user?.roles);
+    }
+    if (
+      pathOnly === ROUTES.REPORTS.HOTEL_COMMISSION ||
+      pathOnly === ROUTES.REPORTS.HOTEL_TCS_TDS ||
+      pathOnly === ROUTES.REPORTS.HOTEL_FINANCIAL_REPORTS
+    ) {
+      return canViewHotelCommissionReports(user?.roles);
     }
     if (pathOnly === ROUTES.REPORTS.HOTEL_BD_DASHBOARD) {
       return canViewHotelBdReports(user?.roles);
@@ -489,7 +525,7 @@ function canViewReportsPath(user: User | null, pathOnly: string): boolean {
     return false;
   }
 
-  // Hotel Accountant: Payments report only (no booking/other report pages).
+  // Hotel Accountant: Payments + hotel commission / TCS-TDS financial reports.
   if (isHotelAccountantRole(user?.roles)) {
     if (
       pathOnly === ROUTES.REPORTS.NET_EARNINGS ||
@@ -498,6 +534,13 @@ function canViewReportsPath(user: User | null, pathOnly: string): boolean {
       pathOnly.startsWith(`${ROUTES.REPORTS.HOTEL_PAYOUTS}/`)
     ) {
       return canViewModule(user, "PAYMENTS");
+    }
+    if (
+      pathOnly === ROUTES.REPORTS.HOTEL_COMMISSION ||
+      pathOnly === ROUTES.REPORTS.HOTEL_TCS_TDS ||
+      pathOnly === ROUTES.REPORTS.HOTEL_FINANCIAL_REPORTS
+    ) {
+      return canViewHotelCommissionReports(user?.roles);
     }
     return false;
   }
@@ -523,6 +566,13 @@ function canViewReportsPath(user: User | null, pathOnly: string): boolean {
       pathOnly.startsWith(`${ROUTES.REPORTS.HOTEL_PAYOUTS}/`)
     ) {
       return canViewModule(user, "PAYMENTS");
+    }
+    if (
+      pathOnly === ROUTES.REPORTS.HOTEL_COMMISSION ||
+      pathOnly === ROUTES.REPORTS.HOTEL_TCS_TDS ||
+      pathOnly === ROUTES.REPORTS.HOTEL_FINANCIAL_REPORTS
+    ) {
+      return canViewHotelCommissionReports(user?.roles);
     }
     return false;
   }
@@ -586,8 +636,26 @@ function canViewReportsPath(user: User | null, pathOnly: string): boolean {
     return canViewVendorBeneficiaryMis(user?.roles);
   }
 
-  if (pathOnly === ROUTES.REPORTS.VENDOR_BANK_VERIFICATION) {
+  if (
+    pathOnly === ROUTES.REPORTS.VENDOR_BANK_VERIFICATION ||
+    pathOnly.startsWith(`${ROUTES.REPORTS.VENDOR_BANK_VERIFICATION}/`)
+  ) {
     return canViewVendorBankVerificationMis(user?.roles);
+  }
+
+  if (
+    pathOnly === ROUTES.REPORTS.HOTEL_GST_CHANGE ||
+    pathOnly.startsWith(`${ROUTES.REPORTS.HOTEL_GST_CHANGE}/`)
+  ) {
+    return canViewHotelGstChangeMis(user?.roles);
+  }
+
+  if (
+    pathOnly === ROUTES.REPORTS.HOTEL_COMMISSION ||
+    pathOnly === ROUTES.REPORTS.HOTEL_TCS_TDS ||
+    pathOnly === ROUTES.REPORTS.HOTEL_FINANCIAL_REPORTS
+  ) {
+    return canViewHotelCommissionReports(user?.roles);
   }
 
   if (pathOnly === ROUTES.REPORTS.HOTEL_BD_DASHBOARD) {
@@ -828,6 +896,7 @@ function canPlatformAccountantViewPath(pathOnly: string): boolean {
     return true;
   }
   if (isSettlementPath(pathOnly)) return true;
+  if (isMonthlyCommissionProcessingPath(pathOnly)) return true;
   return false;
 }
 
@@ -874,6 +943,14 @@ export function canViewPath(user: User | null, pathname: string): boolean {
 
   if (pathOnly === ROUTES.REPORTS.LIST || pathOnly.startsWith("/reports/")) {
     return canViewReportsPath(user, pathOnly);
+  }
+
+  if (isMonthlyCommissionProcessingPath(pathOnly)) {
+    return canGenerateHotelCommissionReports(user?.roles);
+  }
+
+  if (isAgentCommissionInvoicePath(pathOnly)) {
+    return canViewAgentCommissionInvoices(user?.roles);
   }
 
   if (isSettlementPath(pathOnly)) {

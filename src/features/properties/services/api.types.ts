@@ -106,11 +106,17 @@ export interface GetPoliciesResponse {
 
 export interface SubmitFinanceAndLegalRequest {
   gstin: string;
+  pan: string;
+  businessName: string;
+  businessAddress: string;
   draft: boolean;
 }
 
 export interface GetFinanceAndLegalResponse {
   gstin: string;
+  pan?: string;
+  businessName?: string;
+  businessAddress?: string;
   draft: boolean;
 }
 

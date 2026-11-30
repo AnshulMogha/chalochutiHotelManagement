@@ -67,6 +67,8 @@ export interface PoliciesInfo {
 }
 export interface FinanceAndLegalInfo {
   gstin: string;
+  businessName: string;
+  businessAddress: string;
 }
 export type metaInfo = {
   hotelId: string;

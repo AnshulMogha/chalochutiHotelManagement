@@ -2,7 +2,7 @@ import { FileSpreadsheet, FileText, FileType } from "lucide-react";
 import { ToolbarMenu, type ToolbarMenuItem } from "./reportToolbar";
 
 interface ExportButtonProps {
-  onExportCSV: () => void;
+  onExportCSV?: () => void;
   onExportExcel: () => void;
   onExportPDF?: () => void;
   disabled?: boolean;
@@ -32,13 +32,15 @@ export function ExportButton({
       icon: FileSpreadsheet,
       onClick: onExportExcel,
     },
-    {
+  ];
+  if (onExportCSV) {
+    items.push({
       id: "csv",
       label: "CSV",
       icon: FileText,
       onClick: onExportCSV,
-    },
-  ];
+    });
+  }
   if (onExportPDF) {
     items.push({
       id: "pdf",

@@ -249,6 +249,27 @@ const VendorBeneficiaryMisPage = lazy(
 const VendorBankVerificationMisPage = lazy(
   () => import("../features/reports/pages/VendorBankVerificationMisPage"),
 );
+const HotelGstChangeMisPage = lazy(
+  () => import("../features/reports/pages/HotelGstChangeMisPage"),
+);
+const HotelCommissionReportPage = lazy(
+  () => import("../features/reports/pages/HotelCommissionReportPage"),
+);
+const MonthlyCommissionProcessingPage = lazy(
+  () => import("../features/reports/pages/MonthlyCommissionProcessingPage"),
+);
+const AgentCommissionInvoiceProcessingPage = lazy(
+  () => import("../features/reports/pages/AgentCommissionInvoiceProcessingPage"),
+);
+const HotelFinancialReportsPage = lazy(
+  () => import("../features/reports/pages/HotelFinancialReportsPage"),
+);
+const HotelTcsTdsReportPage = lazy(
+  () => import("../features/reports/pages/HotelTcsTdsReportPage"),
+);
+const VendorBankVerificationDetailPage = lazy(
+  () => import("../features/reports/pages/VendorBankVerificationDetailPage"),
+);
 const VendorBeneficiaryFileHistoryPage = lazy(
   () => import("../features/reports/pages/VendorBeneficiaryFileHistoryPage"),
 );
@@ -599,6 +620,14 @@ export const routes: RouteObject[] = [
         element: <Navigate to="/finance/settlements/workbench" replace />,
       },
       {
+        path: "finance/monthly-commission-processing",
+        element: <MonthlyCommissionProcessingPage />,
+      },
+      {
+        path: "finance/agent-commission-invoices",
+        element: <AgentCommissionInvoiceProcessingPage />,
+      },
+      {
         path: "reports/booking-summary",
         element: <BookingSummaryPage />,
       },
@@ -651,6 +680,30 @@ export const routes: RouteObject[] = [
       {
         path: "reports/vendor-bank-verification",
         element: <VendorBankVerificationMisPage />,
+      },
+      {
+        path: "reports/vendor-bank-verification/:beneficiaryId",
+        element: <VendorBankVerificationDetailPage />,
+      },
+      {
+        path: "reports/hotel-gst-change",
+        element: <HotelGstChangeMisPage />,
+      },
+      {
+        path: "reports/hotel-gst-change/:requestId",
+        element: <HotelGstChangeMisPage />,
+      },
+      {
+        path: "reports/hotel-financial",
+        element: <HotelFinancialReportsPage />,
+      },
+      {
+        path: "reports/hotel-commission",
+        element: <HotelCommissionReportPage />,
+      },
+      {
+        path: "reports/hotel-tcs-tds",
+        element: <HotelTcsTdsReportPage />,
       },
       {
         path: "reports/hotel-bd-dashboard",

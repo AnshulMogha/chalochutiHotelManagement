@@ -127,6 +127,12 @@ export const ROUTES = {
     DETAIL: (settlementNo: string) =>
       `/finance/settlements/${encodeURIComponent(settlementNo)}`,
   },
+  FINANCE: {
+    /** Monthly hotel commission: validate, approve, invoice and issue in bulk. */
+    MONTHLY_COMMISSION_PROCESSING: "/finance/monthly-commission-processing",
+    /** Travel agent commission invoice review for finance. */
+    AGENT_COMMISSION_INVOICES: "/finance/agent-commission-invoices",
+  },
   REPORTS: {
     LIST: "/reports",
     BOOKING_SUMMARY: "/reports/booking-summary",
@@ -157,6 +163,15 @@ export const ROUTES = {
     VENDOR_BENEFICIARY_SBI_IMPORT_LEGACY:
       "/reports/vendor-beneficiaries/sbi-import",
     VENDOR_BANK_VERIFICATION: "/reports/vendor-bank-verification",
+    VENDOR_BANK_VERIFICATION_DETAIL: (beneficiaryId: string | number) =>
+      `/reports/vendor-bank-verification/${encodeURIComponent(String(beneficiaryId))}`,
+    HOTEL_GST_CHANGE: "/reports/hotel-gst-change",
+    HOTEL_GST_CHANGE_DETAIL: (id: string | number) =>
+      `/reports/hotel-gst-change/${encodeURIComponent(String(id))}`,
+    HOTEL_COMMISSION: "/reports/hotel-commission",
+    HOTEL_TCS_TDS: "/reports/hotel-tcs-tds",
+    /** Consolidated hotel commission + TCS/TDS financial reports */
+    HOTEL_FINANCIAL_REPORTS: "/reports/hotel-financial",
   },
   RATINGS_REVIEWS: {
     LIST: "/ratings-reviews",
@@ -493,6 +508,8 @@ export const API_ENDPOINTS = {
       hotelId: string,
       documentId: string | number,
     ) => `/hotel/${hotelId}/documents/${documentId}/download-url`,
+    GET_TRANSPORT_VENDOR_DOCUMENTS: (vendorId: string | number) =>
+      `/admin/transport/vendors/${vendorId}/documents`,
     GET_TEAM_MEMBERS: (hotelId: string) => `/hotel/${hotelId}/users`,
     CREATE_TEAM_MEMBER: (hotelId: string) => `/hotel/${hotelId}/users`,
     ASSIGN_HOTEL_TO_USER: (hotelId: string, userId: string | number) =>
@@ -625,7 +642,53 @@ export const API_ENDPOINTS = {
     REVENUE_DASHBOARD_EXPORT_DOWNLOAD: (jobId: string) =>
       `/reports/revenue/chalochutti-dashboard/export/${jobId}/download`,
     VENDOR_BENEFICIARIES: "/finance/vendor-beneficiaries",
+    VENDOR_BENEFICIARIES_EXPORT: "/finance/vendor-beneficiaries/export",
+    VENDOR_BENEFICIARIES_EXPORT_JOB: (jobId: string) =>
+      `/finance/vendor-beneficiaries/export/${jobId}`,
+    VENDOR_BENEFICIARIES_EXPORT_DOWNLOAD: (jobId: string) =>
+      `/finance/vendor-beneficiaries/export/${jobId}/download`,
     VENDOR_BANK_CHANGE_REQUESTS: "/finance/vendor-bank-change-requests",
+    VENDOR_BANK_CHANGE_EXPORT: "/finance/vendor-bank-change-requests/export",
+    VENDOR_BANK_CHANGE_EXPORT_JOB: (jobId: string) =>
+      `/finance/vendor-bank-change-requests/export/${jobId}`,
+    VENDOR_BANK_CHANGE_EXPORT_DOWNLOAD: (jobId: string) =>
+      `/finance/vendor-bank-change-requests/export/${jobId}/download`,
+    HOTEL_GST_CHANGE_REQUESTS: "/finance/hotel-gst-change-requests",
+    HOTEL_GST_CHANGE_EXPORT: "/finance/hotel-gst-change-requests/export",
+    HOTEL_GST_CHANGE_EXPORT_JOB: (jobId: string) =>
+      `/finance/hotel-gst-change-requests/export/${jobId}`,
+    HOTEL_GST_CHANGE_EXPORT_DOWNLOAD: (jobId: string) =>
+      `/finance/hotel-gst-change-requests/export/${jobId}/download`,
+    HOTEL_COMMISSION_STATEMENTS: "/finance/hotel-commission-statements",
+    HOTEL_COMMISSION_PROCESSING_DASHBOARD:
+      "/finance/hotel-commission-processing/dashboard",
+    HOTEL_COMMISSION_PROCESSING_STATEMENTS:
+      "/finance/hotel-commission-processing/statements",
+    HOTEL_COMMISSION_PROCESSING_EXCEPTIONS:
+      "/finance/hotel-commission-processing/exceptions",
+    HOTEL_COMMISSION_PROCESSING_EXPORT:
+      "/finance/hotel-commission-processing/export",
+    HOTEL_COMMISSION_PROCESSING_EXPORT_JOB: (jobId: string) =>
+      `/finance/hotel-commission-processing/export/${jobId}`,
+    HOTEL_COMMISSION_PROCESSING_EXPORT_DOWNLOAD: (jobId: string) =>
+      `/finance/hotel-commission-processing/export/${jobId}/download`,
+    HOTEL_COMMISSION_PROCESSING_BATCHES:
+      "/finance/hotel-commission-processing/batches",
+    HOTEL_COMMISSION_PROCESSING_BATCH: (batchId: number | string) =>
+      `/finance/hotel-commission-processing/batches/${batchId}`,
+    HOTEL_COMMISSION_PROCESSING_BATCH_ITEMS: (batchId: number | string) =>
+      `/finance/hotel-commission-processing/batches/${batchId}/items`,
+    HOTEL_COMMISSION_PROCESSING_BATCH_RESULTS_CSV: (batchId: number | string) =>
+      `/finance/hotel-commission-processing/batches/${batchId}/results.csv`,
+    HOTEL_COMMISSION_PROCESSING_BATCH_RETRY: (batchId: number | string) =>
+      `/finance/hotel-commission-processing/batches/${batchId}/retry-failed`,
+    HOTEL_COMMISSION_INCOME_EXCEL:
+      "/finance/hotel-commission-statements/income-excel",
+    HOTEL_COMMISSION_TCS_TDS: "/finance/hotel-commission-statements/tcs-tds",
+    HOTEL_COMMISSION_TCS_TDS_EXCEL:
+      "/finance/hotel-commission-statements/tcs-tds-excel",
+    HOTEL_COMMISSION_COMPLETE_FINANCIAL_EXCEL:
+      "/finance/hotel-commission-statements/complete-financial-excel",
     VENDOR_BANK_CHANGE_LATEST: "/finance/vendor-bank-change-requests/latest",
     VENDOR_BENEFICIARIES_REBUILD: "/finance/vendor-beneficiaries/rebuild",
     VENDOR_BENEFICIARY_GENERATED_FILE: (beneficiaryId: number | string) =>
@@ -668,6 +731,46 @@ export const API_ENDPOINTS = {
       `/reports/settlement-dashboard/bookings/export/${jobId}`,
     SETTLEMENT_DASHBOARD_BOOKINGS_EXPORT_DOWNLOAD: (jobId: string) =>
       `/reports/settlement-dashboard/bookings/export/${jobId}/download`,
+  },
+  FINANCE: {
+    AGENT_COMMISSION_INVOICES_DASHBOARD:
+      "/finance/agent-commission-invoices/dashboard",
+    AGENT_COMMISSION_INVOICES_SUMMARY:
+      "/finance/agent-commission-invoices/summary",
+    AGENT_COMMISSION_INVOICES_DETAIL: (statementId: number | string) =>
+      `/finance/agent-commission-invoices/statements/${statementId}`,
+    AGENT_COMMISSION_INVOICES_AUDIT: (statementId: number | string) =>
+      `/finance/agent-commission-invoices/statements/${statementId}/audit`,
+    AGENT_COMMISSION_INVOICES_FINANCE_ACCEPT: (statementId: number | string) =>
+      `/finance/agent-commission-invoices/statements/${statementId}/finance/accept`,
+    AGENT_COMMISSION_INVOICES_FINANCE_REJECT: (statementId: number | string) =>
+      `/finance/agent-commission-invoices/statements/${statementId}/finance/reject`,
+    AGENT_COMMISSION_INVOICES_FINANCE_REQUEST_CORRECTION: (
+      statementId: number | string,
+    ) =>
+      `/finance/agent-commission-invoices/statements/${statementId}/finance/request-correction`,
+    AGENT_COMMISSION_INVOICES_GST_RECONCILIATION: (statementId: number | string) =>
+      `/finance/agent-commission-invoices/statements/${statementId}/gst-reconciliation`,
+    AGENT_COMMISSION_INVOICES_DRAFT_PDF: (statementId: number | string) =>
+      `/finance/agent-commission-invoices/statements/${statementId}/draft-pdf`,
+    AGENT_COMMISSION_INVOICES_ISSUED_PDF: (statementId: number | string) =>
+      `/finance/agent-commission-invoices/statements/${statementId}/issued-pdf`,
+    AGENT_COMMISSION_STATEMENTS_GENERATE:
+      "/finance/agent-commission-statements/generate",
+    AGENT_COMMISSION_STATEMENTS_GENERATE_ALL:
+      "/finance/agent-commission-statements/generate-all",
+    AGENT_COMMISSION_STATEMENTS_GENERATE_ALL_PREVIEW:
+      "/finance/agent-commission-statements/generate-all/preview",
+    AGENT_COMMISSION_STATEMENTS_SUMMARY:
+      "/finance/agent-commission-statements/summary",
+    AGENT_COMMISSION_STATEMENTS_AGENCIES:
+      "/finance/agent-commission-statements/agencies",
+    AGENT_COMMISSION_STATEMENTS_LIST:
+      "/finance/agent-commission-statements",
+    AGENT_COMMISSION_STATEMENTS_BY_ID: (id: number | string) =>
+      `/finance/agent-commission-statements/${id}`,
+    AGENT_COMMISSION_STATEMENTS_EXPORT: (id: number | string) =>
+      `/finance/agent-commission-statements/${id}/export.xlsx`,
   },
   CUSTOMER: {
     HOTEL_LOOKUP: "/customer/packages/hotel/lookup",

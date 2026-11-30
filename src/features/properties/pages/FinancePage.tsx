@@ -35,7 +35,7 @@ export default function FinancePage() {
   }
 
   return (
-    <div className="container mx-auto max-w-7xl px-4 pb-3">
+    <div className="mx-auto w-full min-w-0 max-w-7xl overflow-x-hidden px-3 pb-3 sm:px-4">
       <ReadOnlySection isReadOnly={isReadOnly} message={readOnlyMessage}>
         <FinanceTab hotelId={selectedHotelId} />
       </ReadOnlySection>

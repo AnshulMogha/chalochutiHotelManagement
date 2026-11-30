@@ -1,6 +1,11 @@
 import { API_ENDPOINTS } from "@/constants";
 import { apiClient } from "@/services/api/client";
 import type { ApiSuccessResponse } from "@/services/api/types";
+import {
+  runReportExportJob,
+  type ExportJobStatus,
+  type ReportExportFormat,
+} from "./reportExportService";
 import type {
   VendorBankChangeListParams,
   VendorBankChangeMisDashboard,
@@ -191,6 +196,10 @@ export const vendorBankChangeService = {
       latestChangeRequestStatus:
         (raw.latestChangeRequestStatus as VendorBankVerificationDetail["latestChangeRequestStatus"]) ??
         null,
+      gstin: strOrNull(raw.gstin),
+      pan: strOrNull(raw.pan),
+      businessName: strOrNull(raw.businessName),
+      businessAddress: strOrNull(raw.businessAddress),
     };
   },
 
@@ -207,6 +216,31 @@ export const vendorBankChangeService = {
     const data = unwrapPayload(response);
     if (!data || typeof data !== "object" || !("id" in data)) return null;
     return normalizeRequest(data as Record<string, unknown>);
+  },
+
+  async listHistory(
+    vendorType: VendorBankChangeVendorType,
+    vendorId: string,
+  ): Promise<VendorBankChangeRequest[]> {
+    const response = await apiClient.get<
+      ApiSuccessResponse<Record<string, unknown>[] | Record<string, unknown>>
+    >(
+      `${API_ENDPOINTS.REPORTS.VENDOR_BANK_CHANGE_REQUESTS}/history${buildQuery({
+        vendorType,
+        vendorId,
+      })}`,
+    );
+    const data = unwrapPayload(response);
+    const items = Array.isArray(data)
+      ? data
+      : data &&
+          typeof data === "object" &&
+          Array.isArray((data as { items?: unknown }).items)
+        ? (data as { items: unknown[] }).items
+        : [];
+    return items.map((item) =>
+      normalizeRequest(item as Record<string, unknown>),
+    );
   },
 
   async approve(id: number, remarks?: string): Promise<VendorBankChangeRequest> {
@@ -255,5 +289,33 @@ export const vendorBankChangeService = {
       { vendorType, vendorId, remarks },
     );
     return normalizeRow(unwrapPayload(response) as Record<string, unknown>);
+  },
+
+  async exportDashboard(
+    params: Omit<VendorBankChangeListParams, "page" | "size"> = {},
+    format: ReportExportFormat = "EXCEL",
+    onStatus?: (status: ExportJobStatus) => void,
+  ): Promise<void> {
+    await runReportExportJob({
+      startUrl: `${API_ENDPOINTS.REPORTS.VENDOR_BANK_CHANGE_EXPORT}${buildQuery({
+        format,
+        sort: params.sort,
+        sortDir: params.sortDir,
+        vendorType: params.vendorType ?? "ALL",
+        internalBankVerificationStatus: params.internalBankVerificationStatus,
+        changeRequestStatus: params.changeRequestStatus,
+        beneficiaryStatus: params.beneficiaryStatus,
+        vendorName: params.vendorName,
+        vendorId: params.vendorId,
+        search: params.search,
+        fromAt: params.fromAt,
+        toAt: params.toAt,
+      })}`,
+      statusUrl: API_ENDPOINTS.REPORTS.VENDOR_BANK_CHANGE_EXPORT_JOB,
+      downloadUrl: API_ENDPOINTS.REPORTS.VENDOR_BANK_CHANGE_EXPORT_DOWNLOAD,
+      defaultFileName: "vendor-bank-verification-mis",
+      format,
+      onStatus,
+    });
   },
 };

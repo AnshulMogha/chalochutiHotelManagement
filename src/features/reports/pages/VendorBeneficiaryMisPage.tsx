@@ -35,7 +35,7 @@ import {
   X,
 } from "lucide-react";
 import { ROUTES } from "@/constants";
-import { DataTable, formatListCount } from "@/components/ui";
+import { DataTable, ExportButton, formatListCount } from "@/components/ui";
 import { Toast, useToast } from "@/components/ui/Toast";
 import { useAuth } from "@/hooks/useAuth";
 import {
@@ -53,6 +53,7 @@ import {
 import { DownloadToolbarButton } from "@/components/ui/reportToolbar";
 import { extractErrorMessage } from "@/features/reports/components/ReportJsonPanel";
 import {
+  exportStatusLabel,
   formatStatusLabel,
   ReportPageHeader,
   SummaryCard,
@@ -67,6 +68,10 @@ import type {
   VendorBeneficiaryMisSummary,
   VendorBeneficiaryTypeFilter,
 } from "@/features/reports/services/vendorBeneficiaryMisTypes";
+import type {
+  ExportJobStatus,
+  ReportExportFormat,
+} from "@/features/reports/services/reportExportService";
 import { cn } from "@/lib/utils";
 
 const PAGE_SIZE = 20;
@@ -253,6 +258,8 @@ export default function VendorBeneficiaryMisPage() {
     notSubmitted: 0,
     rejected: 0,
   });
+  const [exporting, setExporting] = useState(false);
+  const [exportStatus, setExportStatus] = useState<ExportJobStatus | null>(null);
   const [detailOpen, setDetailOpen] = useState(false);
   const [detailLoading, setDetailLoading] = useState(false);
   const [detail, setDetail] = useState<VendorBeneficiaryDetail | null>(null);
@@ -351,6 +358,30 @@ export default function VendorBeneficiaryMisPage() {
     setApplied(draft);
     setPage(0);
     setFilterOpen(false);
+  };
+
+  const handleExport = async (format: ReportExportFormat) => {
+    setExporting(true);
+    setExportStatus("QUEUED");
+    try {
+      await vendorBeneficiaryMisService.exportDashboard(
+        {
+          vendorType: applied.vendorType,
+          beneficiaryStatus: applied.beneficiaryStatus || undefined,
+          internalBankVerificationStatus:
+            applied.internalBankVerificationStatus || undefined,
+          search: applied.search.trim() || undefined,
+        },
+        format,
+        setExportStatus,
+      );
+      showToast("Vendor beneficiary MIS export downloaded", "success");
+    } catch (error) {
+      showToast(extractErrorMessage(error), "error");
+    } finally {
+      setExporting(false);
+      setExportStatus(null);
+    }
   };
 
   const resetFilters = () => {
@@ -758,6 +789,17 @@ export default function VendorBeneficiaryMisPage() {
                     Rebuild
                   </button>
                 ) : null}
+                <ExportButton
+                  iconOnly
+                  disabled={exporting || loading}
+                  exporting={exporting}
+                  exportingLabel={
+                    exportStatusLabel(exportStatus) || "Exporting…"
+                  }
+                  onExportExcel={() => void handleExport("EXCEL")}
+                  onExportCSV={() => void handleExport("CSV")}
+                  onExportPDF={() => void handleExport("PDF")}
+                />
                 <ReportRefreshButton
                   onClick={() => void load()}
                   loading={loading}

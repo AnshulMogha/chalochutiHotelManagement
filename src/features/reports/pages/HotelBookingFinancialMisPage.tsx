@@ -2,7 +2,6 @@ import {
   useCallback,
   useEffect,
   useMemo,
-  useRef,
   useState,
   type ReactNode,
 } from "react";
@@ -15,13 +14,9 @@ import {
   startOfDay,
   endOfMonth,
 } from "date-fns";
-import { toPng } from "html-to-image";
 import { Toast, useToast } from "@/components/ui/Toast";
 import { ExportButton } from "@/components/ui/ExportButton";
-import {
-  DownloadToolbarButton,
-  RefreshToolbarButton,
-} from "@/components/ui/reportToolbar";
+import { RefreshToolbarButton } from "@/components/ui/reportToolbar";
 import { DataTable, formatListCount } from "@/components/ui";
 import type { GridColDef } from "@mui/x-data-grid";
 import { ROUTES } from "@/constants";
@@ -644,8 +639,6 @@ export default function HotelBookingFinancialMisPage() {
   const [exportStatus, setExportStatus] = useState<ExportJobStatus | null>(
     null,
   );
-  const [capturingPage, setCapturingPage] = useState(false);
-  const pageCaptureRef = useRef<HTMLDivElement>(null);
 
   const customInvalid =
     filters.uiDatePreset === "CUSTOM" && (!filters.fromDate || !filters.toDate);
@@ -876,43 +869,6 @@ export default function HotelBookingFinancialMisPage() {
     }
   };
 
-  const downloadFullPagePng = async () => {
-    const node = pageCaptureRef.current;
-    if (!node) {
-      showToast("Page is not ready to capture", "error");
-      return;
-    }
-    if (!report) {
-      showToast("Load the report before downloading", "error");
-      return;
-    }
-    setCapturingPage(true);
-    try {
-      await new Promise((resolve) =>
-        requestAnimationFrame(() => resolve(undefined)),
-      );
-      const dataUrl = await toPng(node, {
-        cacheBust: true,
-        pixelRatio: Math.min(window.devicePixelRatio || 1, 2),
-        backgroundColor: "#f8fafc",
-        filter: (element) => {
-          if (!(element instanceof HTMLElement)) return true;
-          return !element.dataset.excludeFromCapture;
-        },
-      });
-      const link = document.createElement("a");
-      link.download = `${exportBaseName()}-full-page.png`;
-      link.href = dataUrl;
-      link.click();
-      showToast("Full page image downloaded", "success");
-    } catch (err) {
-      console.error(err);
-      showToast("Failed to capture full page", "error");
-    } finally {
-      setCapturingPage(false);
-    }
-  };
-
   const appliedFilterItems = useMemo(() => {
     const optionLabel = <T extends string>(
       options: { value: T; label: string }[],
@@ -985,10 +941,7 @@ export default function HotelBookingFinancialMisPage() {
 
   return (
     <div className="min-h-full bg-gradient-to-b from-slate-50 via-white to-slate-50">
-      <div
-        ref={pageCaptureRef}
-        className="mx-auto w-full max-w-[1400px] px-3 py-3 sm:px-4"
-      >
+      <div className="mx-auto w-full max-w-[1400px] px-3 py-3 sm:px-4">
         <Toast toast={toast} onClose={hideToast} />
 
         {returnTo ? (
@@ -1026,27 +979,17 @@ export default function HotelBookingFinancialMisPage() {
                   }}
                   activeCount={activeFilterCount}
                 />
-                <div data-exclude-from-capture="true" className="flex items-center gap-2">
-                  <ExportButton
-                    iconOnly
-                    disabled={!report || customInvalid || capturingPage}
-                    exporting={exporting}
-                    exportingLabel={
-                      exportStatusLabel(exportStatus) || "Exporting…"
-                    }
-                    onExportExcel={() => void downloadMis("EXCEL")}
-                    onExportCSV={() => void downloadMis("CSV")}
-                    onExportPDF={() => void downloadMis("PDF")}
-                  />
-                  <DownloadToolbarButton
-                    onClick={() => void downloadFullPagePng()}
-                    busy={capturingPage}
-                    disabled={!report || exporting || customInvalid}
-                    tooltip={
-                      capturingPage ? "Capturing…" : "Download full page (PNG)"
-                    }
-                  />
-                </div>
+                <ExportButton
+                  iconOnly
+                  disabled={!report || customInvalid}
+                  exporting={exporting}
+                  exportingLabel={
+                    exportStatusLabel(exportStatus) || "Exporting…"
+                  }
+                  onExportExcel={() => void downloadMis("EXCEL")}
+                  onExportCSV={() => void downloadMis("CSV")}
+                  onExportPDF={() => void downloadMis("PDF")}
+                />
                 <RefreshToolbarButton
                   onClick={() => void loadReport()}
                   busy={loading}

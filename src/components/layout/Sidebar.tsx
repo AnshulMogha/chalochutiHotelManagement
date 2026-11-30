@@ -17,6 +17,10 @@ import {
   canViewSupplierSettlement,
   canViewVendorBeneficiaryMis,
   canViewVendorBankVerificationMis,
+  canViewHotelGstChangeMis,
+  canViewHotelCommissionReports,
+  canGenerateHotelCommissionReports,
+  canViewAgentCommissionInvoices,
   canModerateReviews,
   canManageHotelReviews,
   isAuditorRole,
@@ -67,6 +71,7 @@ import {
   ClipboardList,
   RotateCcw,
   ListChecks,
+  Receipt,
   type LucideIcon,
 } from "lucide-react";
 import { ROUTES, hasAnyRole, ROLES } from "@/constants";
@@ -101,7 +106,62 @@ function getHelpdeskNavItems(userRoles: string[] | undefined): NavItem[] {
   return items;
 }
 
-function getSettlementNavItem(): NavItem {
+const monthlyCommissionProcessingNavChild: NavItem = {
+  label: "Hotel commissions",
+  path: ROUTES.FINANCE.MONTHLY_COMMISSION_PROCESSING,
+  icon: ClipboardCheck,
+};
+
+const agentCommissionInvoicesNavChild: NavItem = {
+  label: "Agent commissions",
+  path: ROUTES.FINANCE.AGENT_COMMISSION_INVOICES,
+  icon: FileText,
+};
+
+/** Finance group: settlements (when allowed) + monthly commission processing (when allowed). */
+function getFinanceNavItems(userRoles: string[] | undefined): NavItem[] {
+  const canSettle = canViewSupplierSettlement(userRoles);
+  const canProcessCommission = canGenerateHotelCommissionReports(userRoles);
+  const canViewAgentInvoices = canViewAgentCommissionInvoices(userRoles);
+  if (canSettle) {
+    return [getSettlementNavItem(canProcessCommission, canViewAgentInvoices)];
+  }
+  if (canProcessCommission) {
+    return [
+      {
+        label: "Finance",
+        path: ROUTES.FINANCE.MONTHLY_COMMISSION_PROCESSING,
+        icon: Landmark,
+        children: [
+          monthlyCommissionProcessingNavChild,
+          agentCommissionInvoicesNavChild,
+        ],
+      },
+    ];
+  }
+  if (canViewAgentInvoices) {
+    return [
+      {
+        label: "Finance",
+        path: ROUTES.FINANCE.AGENT_COMMISSION_INVOICES,
+        icon: Landmark,
+        children: [agentCommissionInvoicesNavChild],
+      },
+    ];
+  }
+  return [];
+}
+
+function getSettlementNavItem(
+  includeCommissionProcessing = false,
+  includeAgentCommissionInvoices = false,
+): NavItem {
+  const commissionChildren = [
+    ...(includeCommissionProcessing ? [monthlyCommissionProcessingNavChild] : []),
+    ...(includeCommissionProcessing || includeAgentCommissionInvoices
+      ? [agentCommissionInvoicesNavChild]
+      : []),
+  ];
   return {
     label: "Finance",
     path: ROUTES.SETTLEMENT.WORKBENCH,
@@ -132,6 +192,7 @@ function getSettlementNavItem(): NavItem {
         path: ROUTES.SETTLEMENT.MIS,
         icon: BarChart3,
       },
+      ...commissionChildren,
     ],
   };
 }
@@ -166,9 +227,7 @@ function getPlatformAccountantNavItems(user: User | null): NavItem[] {
   });
   if (reportsNav) items.push(reportsNav);
 
-  if (canViewSupplierSettlement(userRoles)) {
-    items.push(getSettlementNavItem());
-  }
+  items.push(...getFinanceNavItems(userRoles));
 
   return items;
 }
@@ -199,6 +258,8 @@ function getAuditorNavItems(user: User | null): NavItem[] {
     includeHotelBdDashboard: true,
   });
   if (reportsNav) items.push(reportsNav);
+
+  items.push(...getFinanceNavItems(userRoles));
 
   return items;
 }
@@ -241,7 +302,7 @@ function getOnboardingPipelineNavItem(): NavItem {
 
 function getSalesManagerDashboardNavItem(): NavItem {
   return {
-    label: "Sales Manager Dashboard",
+    label: "Sales dashboard",
     path: ROUTES.REPORTS.SALES_MANAGER_DASHBOARD,
     icon: LayoutDashboard,
   };
@@ -344,6 +405,9 @@ function getReportsNavItem(
     !paymentsOnly && canViewVendorBeneficiaryMis(user?.roles);
   const showVendorBankVerification =
     !paymentsOnly && canViewVendorBankVerificationMis(user?.roles);
+  const showHotelGstChange =
+    !paymentsOnly && canViewHotelGstChangeMis(user?.roles);
+  const showHotelCommissionReports = canViewHotelCommissionReports(user?.roles);
   const showHotelPayments = showPaymentReport || showHotelPayouts;
 
   if (
@@ -363,7 +427,9 @@ function getReportsNavItem(
     !showRevenueDashboard &&
     !showSettlementDashboard &&
     !showVendorBeneficiaries &&
-    !showVendorBankVerification
+    !showVendorBankVerification &&
+    !showHotelGstChange &&
+    !showHotelCommissionReports
   ) {
     return null;
   }
@@ -402,6 +468,24 @@ function getReportsNavItem(
             label: "Bank Verification",
             path: ROUTES.REPORTS.VENDOR_BANK_VERIFICATION,
             icon: ShieldCheck,
+          },
+        ]
+      : []),
+    ...(showHotelGstChange
+      ? [
+          {
+            label: "GST Change",
+            path: ROUTES.REPORTS.HOTEL_GST_CHANGE,
+            icon: FileText,
+          },
+        ]
+      : []),
+    ...(showHotelCommissionReports
+      ? [
+          {
+            label: "Commission reports",
+            path: ROUTES.REPORTS.HOTEL_FINANCIAL_REPORTS,
+            icon: Receipt,
           },
         ]
       : []),
@@ -556,6 +640,7 @@ const getNavItems = (user: User | null): NavItem[] => {
       includeSalesManagerPortfolio: canViewSalesManagerReports(userRoles),
     });
     if (reportsNav) items.push(reportsNav);
+    items.push(...getFinanceNavItems(userRoles));
     items.push({
       label: "Transport Partner",
       path: ROUTES.ADMIN.TRANSPORT,
@@ -575,6 +660,7 @@ const getNavItems = (user: User | null): NavItem[] => {
       path: ROUTES.AGENTS.LIST,
       icon: UserRoundCog,
     });
+    items.push(...getFinanceNavItems(userRoles));
     return items;
   }
   const isScopedPropertyViewer =
@@ -992,9 +1078,7 @@ const getNavItems = (user: User | null): NavItem[] => {
     items.push(...getHelpdeskNavItems(userRoles));
   }
 
-  if (canViewSupplierSettlement(userRoles)) {
-    items.push(getSettlementNavItem());
-  }
+  items.push(...getFinanceNavItems(userRoles));
 
   // "More" item at the end - visible to SUPER_ADMIN, HOTEL_OWNER, HOTEL_MANAGER
   if (isAdminOrOwner) {
@@ -1026,13 +1110,14 @@ const getNavItems = (user: User | null): NavItem[] => {
   }
   if (
     isHotelStaffAccountant &&
-    canViewModule(user, "PAYMENTS")
+    (canViewModule(user, "PAYMENTS") ||
+      canViewHotelCommissionReports(userRoles))
   ) {
     const existingReports = items.find((item) => item.path === ROUTES.REPORTS.LIST);
     if (!existingReports) {
       const reportsNav = getReportsNavItem(user, {
         includeHotelFinancialMis: false,
-        paymentsOnly: true,
+        paymentsOnly: !canViewHotelCommissionReports(userRoles),
       });
       if (reportsNav) items.push(reportsNav);
     }

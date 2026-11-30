@@ -1,11 +1,16 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { Link } from "react-router";
 import {
+  AlertCircle,
   Building2,
   CheckCircle2,
+  Download,
   ExternalLink,
+  Eye,
   FileText,
   Landmark,
+  Loader2,
+  Lock,
   Upload,
   X,
 } from "lucide-react";
@@ -15,28 +20,39 @@ import { Input } from "@/components/ui/Input";
 import {
   adminService,
   type Document,
+  type DocumentType,
   type FinanceData,
   isFinanceBankVerified,
 } from "@/features/admin/services/adminService";
-import { getDocumentId } from "@/features/admin/services/documentDownloadUrl";
+import {
+  getDocumentId,
+  getStoredDocumentUrl,
+  usesSignedDocumentDownloadUrls,
+} from "@/features/admin/services/documentDownloadUrl";
 import { cn } from "@/lib/utils";
 import {
   GSTIN_PAN_MISMATCH_MESSAGE,
   gstinMatchesPan,
 } from "@/lib/gstinPanConsistency";
 import {
-  BANK_HOLDER_LEGAL_NAME_MISMATCH_MESSAGE,
   BANK_HOLDER_LEGAL_NAME_MISSING_MESSAGE,
   hasVerifiedLegalName,
-  legalNamesMatch,
 } from "@/lib/legalNameMatch";
 import { useAuth } from "@/hooks";
 import { canEditHotelFinanceDetails } from "@/lib/permissions";
-import { canViewVendorBankVerificationMis } from "@/constants/roles";
+import {
+  canVerifyHotelBank,
+  canViewHotelGstChangeMis,
+  canViewVendorBankVerificationMis,
+  isHotelOwner,
+} from "@/constants/roles";
 import { ROUTES } from "@/constants";
 import { extractErrorMessage, extractFieldErrors } from "@/features/reports/components/ReportJsonPanel";
+import { formatStatusLabel } from "@/features/reports/components/reportUiHelpers";
 import { vendorBankChangeService } from "@/features/reports/services/vendorBankChangeService";
 import type { VendorBankChangeRequest } from "@/features/reports/services/vendorBankChangeTypes";
+import { hotelGstChangeService } from "@/features/reports/services/hotelGstChangeService";
+import type { HotelGstChangeRequest } from "@/features/reports/services/hotelGstChangeTypes";
 import { VendorBeneficiaryStatusPill } from "@/features/reports/components/vendorBeneficiaryUi";
 import {
   FinanceBankBadge,
@@ -58,6 +74,15 @@ const BUSINESS_FIELDS: (keyof FinanceData)[] = [
   "pan",
   "businessName",
   "businessAddress",
+];
+
+const FINANCE_REVIEW_DOC_TYPES: Array<{
+  type: DocumentType;
+  label: string;
+}> = [
+  { type: "GST_CERTIFICATE", label: "GST Certificate" },
+  { type: "CANCELLED_CHEQUE", label: "Cancelled Cheque" },
+  { type: "AGREEMENT", label: "Agreement" },
 ];
 
 const BANK_FIELDS: (keyof FinanceData)[] = [
@@ -90,7 +115,11 @@ const EMPTY_FINANCE: FinanceData = {
 };
 
 function financeSnapshot(data: FinanceData): string {
-  const { bankProofDocumentKey: _proof, ...rest } = data;
+  const {
+    bankProofDocumentKey: _proof,
+    gstCertificateDocumentKey: _gstProof,
+    ...rest
+  } = data;
   return JSON.stringify(rest);
 }
 
@@ -144,10 +173,17 @@ function isAllowedChequeFile(file: File) {
 export function FinanceTab({ hotelId }: FinanceTabProps) {
   const { user } = useAuth();
   const canEditFinance = canEditHotelFinanceDetails(user);
+  const hotelOwnerLocksTaxIds = isHotelOwner(user?.roles);
+  const canEditGstinPan = canEditFinance && !hotelOwnerLocksTaxIds;
+  /** Compact two-column finance layout + change-history strips for all finance roles. */
+  const compactFinanceUi = true;
+  const canViewFinanceDocuments = canVerifyHotelBank(user?.roles);
   const { toast, showToast, hideToast } = useToast();
   const [loading, setLoading] = useState(false);
   const [savingBusiness, setSavingBusiness] = useState(false);
   const [savingBank, setSavingBank] = useState(false);
+  const [reviewDocuments, setReviewDocuments] = useState<Document[]>([]);
+  const [viewingDocId, setViewingDocId] = useState<number | null>(null);
   const [bankVerificationStatus, setBankVerificationStatus] = useState<
     string | null
   >(null);
@@ -170,11 +206,30 @@ export function FinanceTab({ hotelId }: FinanceTabProps) {
   const [existingCheque, setExistingCheque] = useState<Document | null>(null);
   const [chequeFile, setChequeFile] = useState<File | null>(null);
   const [chequeError, setChequeError] = useState<string | null>(null);
-  const [showSubmittedRequest, setShowSubmittedRequest] = useState(false);
+  const [existingGstCert, setExistingGstCert] = useState<Document | null>(null);
+  const [gstCertFile, setGstCertFile] = useState<File | null>(null);
+  const [gstCertError, setGstCertError] = useState<string | null>(null);
+  const [gstChangeRequest, setGstChangeRequest] =
+    useState<HotelGstChangeRequest | null>(null);
+  const [gstRequestGstin, setGstRequestGstin] = useState("");
+  const [gstRequestBusinessName, setGstRequestBusinessName] = useState("");
+  const [gstRequestBusinessAddress, setGstRequestBusinessAddress] =
+    useState("");
+  const [gstRequestFile, setGstRequestFile] = useState<File | null>(null);
+  const [gstRequestError, setGstRequestError] = useState<string | null>(null);
+  const [submittingGstRequest, setSubmittingGstRequest] = useState(false);
+  const [showGstChangeForm, setShowGstChangeForm] = useState(false);
+  const [historyKind, setHistoryKind] = useState<"bank" | "gst" | null>(null);
+  const [historyLoading, setHistoryLoading] = useState(false);
+  const [bankHistory, setBankHistory] = useState<VendorBankChangeRequest[]>([]);
+  const [gstHistory, setGstHistory] = useState<HotelGstChangeRequest[]>([]);
   const chequeInputRef = useRef<HTMLInputElement>(null);
+  const gstCertInputRef = useRef<HTMLInputElement>(null);
+  const gstRequestInputRef = useRef<HTMLInputElement>(null);
   const canViewBankVerificationMis = canViewVendorBankVerificationMis(
     user?.roles,
   );
+  const canViewGstChangeMis = canViewHotelGstChangeMis(user?.roles);
   const isBankVerified = isFinanceBankVerified(bankVerificationStatus);
   const isFinanceViewer = !canEditFinance;
   const [formData, setFormData] = useState<FinanceData>({ ...EMPTY_FINANCE });
@@ -186,7 +241,55 @@ export function FinanceTab({ hotelId }: FinanceTabProps) {
     () => sectionDirty(formData, lastSavedSnapshot, BANK_FIELDS),
     [formData, lastSavedSnapshot],
   );
+  const gstinDirty = useMemo(() => {
+    if (!lastSavedSnapshot) {
+      return String(formData.gstin || "").trim().length > 0;
+    }
+    const saved = parseSavedSnapshot(lastSavedSnapshot);
+    return (
+      String(formData.gstin || "").trim().toUpperCase() !==
+      String(saved.gstin || "").trim().toUpperCase()
+    );
+  }, [formData.gstin, lastSavedSnapshot]);
+  const gstCertRequired = canEditGstinPan && gstinDirty;
   const saving = savingBusiness || savingBank;
+
+  const fetchGstChange = useCallback(async () => {
+    try {
+      const latest = await hotelGstChangeService.getLatest(hotelId);
+      setGstChangeRequest(latest);
+    } catch {
+      setGstChangeRequest(null);
+    }
+  }, [hotelId]);
+
+  const openBankHistory = useCallback(async () => {
+    setHistoryKind("bank");
+    setHistoryLoading(true);
+    try {
+      const rows = await vendorBankChangeService.listHistory("HOTEL", hotelId);
+      setBankHistory(rows);
+    } catch (error) {
+      setBankHistory(bankChangeRequest ? [bankChangeRequest] : []);
+      showToast(extractErrorMessage(error), "error");
+    } finally {
+      setHistoryLoading(false);
+    }
+  }, [bankChangeRequest, hotelId, showToast]);
+
+  const openGstHistory = useCallback(async () => {
+    setHistoryKind("gst");
+    setHistoryLoading(true);
+    try {
+      const rows = await hotelGstChangeService.listHistory(hotelId);
+      setGstHistory(rows);
+    } catch (error) {
+      setGstHistory(gstChangeRequest ? [gstChangeRequest] : []);
+      showToast(extractErrorMessage(error), "error");
+    } finally {
+      setHistoryLoading(false);
+    }
+  }, [gstChangeRequest, hotelId, showToast]);
 
   const fetchBankChange = useCallback(async () => {
     try {
@@ -216,11 +319,52 @@ export function FinanceTab({ hotelId }: FinanceTabProps) {
       const docs = await adminService.getDocuments(hotelId);
       const cheque =
         docs.find((doc) => doc.docType === "CANCELLED_CHEQUE") ?? null;
+      const gstCert =
+        docs.find((doc) => doc.docType === "GST_CERTIFICATE") ?? null;
       setExistingCheque(cheque);
+      setExistingGstCert(gstCert);
+      if (canViewFinanceDocuments) {
+        setReviewDocuments(Array.isArray(docs) ? docs : []);
+      } else {
+        setReviewDocuments([]);
+      }
     } catch {
       setExistingCheque(null);
+      setExistingGstCert(null);
+      setReviewDocuments([]);
     }
-  }, [hotelId]);
+  }, [canViewFinanceDocuments, hotelId]);
+
+  const handleViewFinanceDocument = async (document: Document) => {
+    const docId = getDocumentId(document);
+    setViewingDocId(docId);
+    try {
+      let url = "";
+      if (usesSignedDocumentDownloadUrls()) {
+        if (docId == null) {
+          showToast("Document id missing", "error");
+          return;
+        }
+        const data = await adminService.getHotelDocumentDownloadUrl(
+          hotelId,
+          docId,
+        );
+        url = String(data.downloadUrl || "").trim();
+      } else {
+        url = getStoredDocumentUrl(document);
+      }
+      if (!url) {
+        showToast("Document URL not available", "error");
+        return;
+      }
+      window.open(url, "_blank", "noopener,noreferrer");
+    } catch (error) {
+      console.error("Error opening finance document:", error);
+      showToast("Failed to open document", "error");
+    } finally {
+      setViewingDocId(null);
+    }
+  };
 
   const fetchFinance = useCallback(async () => {
     setLoading(true);
@@ -235,19 +379,27 @@ export function FinanceTab({ hotelId }: FinanceTabProps) {
     setLastSavedSnapshot("");
     setChequeFile(null);
     setChequeError(null);
+    setGstCertFile(null);
+    setGstCertError(null);
+    setGstRequestFile(null);
+    setGstRequestError(null);
     if (chequeInputRef.current) chequeInputRef.current.value = "";
+    if (gstCertInputRef.current) gstCertInputRef.current.value = "";
+    if (gstRequestInputRef.current) gstRequestInputRef.current.value = "";
 
     try {
       const response = await adminService.getHotelFinance(hotelId);
       if (response.finances && response.finances.length > 0) {
         const financeData = response.finances[0];
+        const businessName = financeData.businessName || "";
         const nextFormData: FinanceData = {
           ...EMPTY_FINANCE,
           gstin: financeData.gstin || "",
           pan: financeData.pan || "",
-          businessName: financeData.businessName || "",
+          businessName,
           businessAddress: financeData.businessAddress || "",
-          bankAccountHolderName: financeData.bankAccountHolderName || "",
+          // Holder is always verified GST legal name (businessName) — ignore stored/FE edits.
+          bankAccountHolderName: businessName,
           bankAccountNumber: financeData.bankAccountNumber || "",
           bankName: financeData.bankName || "",
           bankIfsc: financeData.bankIfsc || "",
@@ -255,6 +407,9 @@ export function FinanceTab({ hotelId }: FinanceTabProps) {
         };
         setFormData(nextFormData);
         setLastSavedSnapshot(financeSnapshot(nextFormData));
+        setGstRequestGstin(nextFormData.gstin);
+        setGstRequestBusinessName(nextFormData.businessName);
+        setGstRequestBusinessAddress(nextFormData.businessAddress);
         setBankVerificationStatus(
           financeData.bankVerificationStatus ?? "NOT_VERIFIED",
         );
@@ -265,13 +420,17 @@ export function FinanceTab({ hotelId }: FinanceTabProps) {
         setBankCorrectionReason(financeData.bankCorrectionReason ?? null);
         setBankCorrectionAt(financeData.bankCorrectionAt ?? null);
       }
-      await Promise.all([fetchBankChange(), fetchCancelledCheque()]);
+      await Promise.all([
+        fetchBankChange(),
+        fetchCancelledCheque(),
+        fetchGstChange(),
+      ]);
     } catch (error) {
       console.error("Error fetching finance data:", error);
     } finally {
       setLoading(false);
     }
-  }, [hotelId, fetchBankChange, fetchCancelledCheque]);
+  }, [hotelId, fetchBankChange, fetchCancelledCheque, fetchGstChange]);
 
   useEffect(() => {
     if (hotelId) {
@@ -281,15 +440,33 @@ export function FinanceTab({ hotelId }: FinanceTabProps) {
 
   const handleChange = (field: keyof FinanceData, value: string) => {
     setSaveFieldErrors((prev) => {
-      if (!prev[field]) return prev;
+      if (!prev[field] && !(field === "businessName" && prev.bankAccountHolderName)) {
+        return prev;
+      }
       const next = { ...prev };
       delete next[field];
+      if (field === "businessName") {
+        delete next.bankAccountHolderName;
+      }
       return next;
     });
-    setFormData((prev) => ({
-      ...prev,
-      [field]: value,
-    }));
+    setFormData((prev) => {
+      if (field === "businessName") {
+        return {
+          ...prev,
+          businessName: value,
+          bankAccountHolderName: value,
+        };
+      }
+      // Account holder is system-owned — never accept manual edits.
+      if (field === "bankAccountHolderName") {
+        return prev;
+      }
+      return {
+        ...prev,
+        [field]: value,
+      };
+    });
   };
 
   const handleGstinChange = (value: string) => {
@@ -368,20 +545,29 @@ export function FinanceTab({ hotelId }: FinanceTabProps) {
       showToast("Please enter business address", "error");
       return false;
     }
+    if (gstCertRequired && !gstCertFile) {
+      setGstCertError(
+        existingGstCert
+          ? "Upload a new GST certificate when updating GSTIN."
+          : "Upload a GST certificate when updating GSTIN.",
+      );
+      showToast("GST certificate is required when updating GSTIN", "error");
+      return false;
+    }
     return true;
   };
 
   const validateBank = (): boolean => {
-    if (!formData.bankAccountHolderName.trim()) {
-      showToast("Please enter bank account holder name", "error");
-      return false;
-    }
     if (!hasVerifiedLegalName(formData.businessName)) {
       showToast(BANK_HOLDER_LEGAL_NAME_MISSING_MESSAGE, "error");
       return false;
     }
-    if (!legalNamesMatch(formData.businessName, formData.bankAccountHolderName)) {
-      showToast(BANK_HOLDER_LEGAL_NAME_MISMATCH_MESSAGE, "error");
+    if (!formData.gstin || formData.gstin.length !== 15) {
+      showToast("Complete and verify GSTIN before submitting bank details", "error");
+      return false;
+    }
+    if (!gstinMatchesPan(formData.gstin, formData.pan)) {
+      showToast(GSTIN_PAN_MISMATCH_MESSAGE, "error");
       return false;
     }
     if (!formData.bankAccountNumber.trim()) {
@@ -438,6 +624,25 @@ export function FinanceTab({ hotelId }: FinanceTabProps) {
     setChequeFile(file);
   };
 
+  const handleGstCertSelected = (file: File | null) => {
+    setGstCertError(null);
+    if (!file) {
+      setGstCertFile(null);
+      return;
+    }
+    if (!isAllowedChequeFile(file)) {
+      setGstCertFile(null);
+      setGstCertError("Use PDF, JPG, or PNG (max 5 MB).");
+      return;
+    }
+    if (file.size > MAX_CHEQUE_SIZE_BYTES) {
+      setGstCertFile(null);
+      setGstCertError("File must be 5 MB or less.");
+      return;
+    }
+    setGstCertFile(file);
+  };
+
   const ensureBankProofUploaded = async (): Promise<string | undefined> => {
     if (!chequeFile) return undefined;
 
@@ -458,21 +663,137 @@ export function FinanceTab({ hotelId }: FinanceTabProps) {
     return uploaded.storageKey?.trim() || undefined;
   };
 
+  const ensureGstCertificateUploaded = async (): Promise<string | undefined> => {
+    if (!gstCertFile) return undefined;
+
+    const existingId = existingGstCert ? getDocumentId(existingGstCert) : null;
+    const uploaded = existingId
+      ? await adminService.updateDocument(
+          hotelId,
+          existingId,
+          gstCertFile,
+          "GST_CERTIFICATE",
+        )
+      : await adminService.uploadDocument(
+          hotelId,
+          gstCertFile,
+          "GST_CERTIFICATE",
+        );
+
+    return uploaded.storageKey?.trim() || undefined;
+  };
+
+  const uploadGstRequestCertificate = async (): Promise<string | undefined> => {
+    if (!gstRequestFile) return undefined;
+    const existingId = existingGstCert ? getDocumentId(existingGstCert) : null;
+    const uploaded = existingId
+      ? await adminService.updateDocument(
+          hotelId,
+          existingId,
+          gstRequestFile,
+          "GST_CERTIFICATE",
+        )
+      : await adminService.uploadDocument(
+          hotelId,
+          gstRequestFile,
+          "GST_CERTIFICATE",
+        );
+    return uploaded.storageKey?.trim() || undefined;
+  };
+
+  const handleSubmitGstChangeRequest = async () => {
+    if (gstChangeRequest?.status === "PENDING") {
+      showToast(
+        "A GST change request is already pending. Wait for it to be processed or rejected.",
+        "error",
+      );
+      return;
+    }
+    const gstin = gstRequestGstin.trim().toUpperCase();
+    const businessName = gstRequestBusinessName.trim();
+    const businessAddress = gstRequestBusinessAddress.trim();
+    if (gstin.length !== 15) {
+      showToast("Enter a valid 15-character GSTIN", "error");
+      return;
+    }
+    if (!businessName) {
+      showToast("Enter legal / business name", "error");
+      return;
+    }
+    if (!businessAddress) {
+      showToast("Enter business address", "error");
+      return;
+    }
+    if (!gstRequestFile) {
+      setGstRequestError("Upload the GST certificate for this change request.");
+      showToast("GST certificate is required", "error");
+      return;
+    }
+
+    setSubmittingGstRequest(true);
+    setGstRequestError(null);
+    try {
+      const proofKey = await uploadGstRequestCertificate();
+      if (!proofKey) {
+        throw new Error("GST certificate upload failed");
+      }
+      const saved = await hotelGstChangeService.submit({
+        hotelId,
+        proposedGstin: gstin,
+        proposedBusinessName: businessName,
+        proposedBusinessAddress: businessAddress,
+        gstCertificateDocumentKey: proofKey,
+      });
+      setGstChangeRequest(saved);
+      setGstRequestFile(null);
+      if (gstRequestInputRef.current) gstRequestInputRef.current.value = "";
+      setShowGstChangeForm(false);
+      showToast(
+        "GST change request submitted for finance approval",
+        "success",
+      );
+      await fetchCancelledCheque();
+    } catch (error) {
+      console.error("Error submitting GST change request:", error);
+      const fieldErrors = extractFieldErrors(error);
+      setGstRequestError(
+        fieldErrors.gstCertificateDocumentKey ||
+          fieldErrors.proposedGstin ||
+          extractErrorMessage(error),
+      );
+      showToast(extractErrorMessage(error), "error");
+    } finally {
+      setSubmittingGstRequest(false);
+    }
+  };
+
   const handleSaveBusiness = async () => {
     if (!validateBusiness()) return;
 
     setSavingBusiness(true);
     setSaveFieldErrors({});
+    setGstCertError(null);
     try {
       // Business-only payload — do not send empty bank fields (same API as bank save).
-      const payload = pickFields(formData, BUSINESS_FIELDS) as FinanceData;
+      const proofKey = gstCertRequired
+        ? await ensureGstCertificateUploaded()
+        : undefined;
+      const payload = {
+        ...pickFields(formData, BUSINESS_FIELDS),
+        ...(proofKey ? { gstCertificateDocumentKey: proofKey } : {}),
+      } as FinanceData;
       await adminService.updateHotelFinance(hotelId, payload);
+      setGstCertFile(null);
+      if (gstCertInputRef.current) gstCertInputRef.current.value = "";
       showToast("Business information saved", "success");
       await fetchFinance();
     } catch (error) {
       console.error("Error saving business information:", error);
       const fieldErrors = extractFieldErrors(error);
       setSaveFieldErrors(fieldErrors as Partial<Record<keyof FinanceData, string>>);
+      if (fieldErrors.gstCertificateDocumentKey) {
+        setGstCertError(fieldErrors.gstCertificateDocumentKey);
+      }
       showToast(extractErrorMessage(error), "error");
     } finally {
       setSavingBusiness(false);
@@ -491,6 +812,8 @@ export function FinanceTab({ hotelId }: FinanceTabProps) {
       const payload: FinanceData = {
         ...saved,
         ...pickFields(formData, BANK_FIELDS),
+        // Backend also forces this; send legal name so client never overrides with stale holder.
+        bankAccountHolderName: formData.businessName.trim(),
         ...(proofKey ? { bankProofDocumentKey: proofKey } : {}),
       } as FinanceData;
       await adminService.updateHotelFinance(hotelId, payload);
@@ -524,10 +847,6 @@ export function FinanceTab({ hotelId }: FinanceTabProps) {
     formData.pan.length === 10 &&
     validatePan(formData.pan) &&
     !gstinMatchesPan(formData.gstin, formData.pan);
-  const bankHolderLegalMismatch =
-    !!formData.bankAccountHolderName.trim() &&
-    hasVerifiedLegalName(formData.businessName) &&
-    !legalNamesMatch(formData.businessName, formData.bankAccountHolderName);
   const ifscLengthInvalid =
     formData.bankIfsc.length > 0 && formData.bankIfsc.length !== 11;
   const ifscFormatInvalid =
@@ -545,44 +864,81 @@ export function FinanceTab({ hotelId }: FinanceTabProps) {
         isVisible={toast.isVisible}
         onClose={hideToast}
       />
-      <div className="mx-auto max-w-7xl space-y-2">
-        <div className="sticky top-0 z-20 -mx-4 mb-0.5 border-b border-slate-200/70 bg-gray-50 px-4 py-2">
+      <div className="w-full min-w-0 space-y-2 overflow-x-hidden">
+        <div className="sticky top-0 z-20 mb-0.5 border-b border-slate-200/70 bg-gray-50 py-1.5">
           <div className="flex flex-wrap items-end justify-between gap-2">
             <div>
-              <h1 className="text-lg font-bold tracking-tight text-gray-900">
+              <h1 className="text-base font-bold tracking-tight text-gray-900">
                 Finance
               </h1>
-              <p className="text-xs text-gray-500">
-                {isFinanceViewer
-                  ? "Business and bank details for this property"
-                  : "Save business details and bank account changes separately"}
-              </p>
             </div>
-            {isFinanceViewer && canViewBankVerificationMis ? (
-              <Link
-                to={ROUTES.REPORTS.VENDOR_BANK_VERIFICATION}
-                className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-[#2f3d95] underline underline-offset-2"
-              >
-                Vendor bank verification
-                <ExternalLink className="h-3.5 w-3.5" />
-              </Link>
-            ) : null}
+            <div className="flex flex-wrap items-center gap-3">
+              {canViewBankVerificationMis ? (
+                <Link
+                  to={ROUTES.REPORTS.VENDOR_BANK_VERIFICATION}
+                  className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-[#2f3d95] underline underline-offset-2"
+                >
+                  Vendor bank verification
+                  <ExternalLink className="h-3.5 w-3.5" />
+                </Link>
+              ) : null}
+              {canViewGstChangeMis ? (
+                <Link
+                  to={ROUTES.REPORTS.HOTEL_GST_CHANGE}
+                  className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-[#2f3d95] underline underline-offset-2"
+                >
+                  GST change requests
+                  <ExternalLink className="h-3.5 w-3.5" />
+                </Link>
+              ) : null}
+            </div>
           </div>
         </div>
 
-        <div className="grid grid-cols-1 gap-3 xl:grid-cols-2 xl:items-start">
-        <FinanceSectionCard theme="emerald" className="!p-3 sm:!p-4">
-          <FinanceSectionHeader
-            icon={Building2}
-            title="Business Information"
-            subtitle={isFinanceViewer ? undefined : "GST, PAN and address — saves immediately"}
-            theme="emerald"
-          />
+        <div
+          className={cn(
+            "grid w-full min-w-0 grid-cols-1 items-start gap-3",
+            compactFinanceUi ? "lg:grid-cols-2 lg:gap-3" : "xl:grid-cols-2",
+          )}
+        >
+        <FinanceSectionCard
+          theme="emerald"
+          className={cn(
+            "min-w-0 overflow-hidden",
+            compactFinanceUi ? "!p-2.5 sm:!p-3" : "!p-3 sm:!p-4",
+          )}
+        >
+          <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
+            <FinanceSectionHeader
+              icon={Building2}
+              title="Business Information"
+              theme="emerald"
+              className="!mb-0"
+            />
+            {formData.gstin ? (
+              <span
+                className={cn(
+                  "mt-0.5 inline-flex items-center rounded-md px-2 py-0.5 text-[11px] font-semibold ring-1 ring-inset",
+                  gstChangeRequest?.status === "PENDING"
+                    ? "bg-amber-50 text-amber-800 ring-amber-200"
+                    : gstChangeRequest?.status === "REJECTED"
+                      ? "bg-rose-50 text-rose-800 ring-rose-200"
+                      : "bg-emerald-50 text-emerald-800 ring-emerald-200",
+                )}
+              >
+                {gstChangeRequest?.status === "PENDING"
+                  ? "GST change pending"
+                  : gstChangeRequest?.status === "REJECTED"
+                    ? "GST change rejected"
+                    : "GST on file"}
+              </span>
+            ) : null}
+          </div>
 
           <div className="space-y-2">
             <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
               <FinanceFieldWrap theme="emerald">
-                <FinanceFieldLabel htmlFor="gstin" required={!isFinanceViewer} theme="emerald">
+                <FinanceFieldLabel htmlFor="gstin" required={canEditGstinPan} theme="emerald">
                   GSTIN
                 </FinanceFieldLabel>
                 <Input
@@ -590,37 +946,34 @@ export function FinanceTab({ hotelId }: FinanceTabProps) {
                   type="text"
                   placeholder="29ABCDE1234F1Z5"
                   value={formData.gstin}
-                  readOnly={isFinanceViewer}
+                  readOnly={!canEditGstinPan}
                   onChange={(e) => handleGstinChange(e.target.value)}
                   maxLength={15}
                   className={cn(
-                    "font-mono uppercase",
-                    isFinanceViewer ? "bg-slate-50 text-slate-700" : "bg-white",
-                    (gstinInvalid ||
-                      panGstinMismatch ||
-                      saveFieldErrors.gstin) &&
+                    "h-9 font-mono uppercase",
+                    !canEditGstinPan ? "bg-slate-50 text-slate-700" : "bg-white",
+                    canEditGstinPan &&
+                      (gstinInvalid ||
+                        panGstinMismatch ||
+                        saveFieldErrors.gstin) &&
                       "border-red-500",
                   )}
                 />
                 {saveFieldErrors.gstin ? (
                   <FinanceFieldHint error>{saveFieldErrors.gstin}</FinanceFieldHint>
-                ) : gstinInvalid ? (
+                ) : canEditGstinPan && gstinInvalid ? (
                   <FinanceFieldHint error>
                     GSTIN must be exactly 15 characters
                   </FinanceFieldHint>
-                ) : panGstinMismatch ? (
+                ) : canEditGstinPan && panGstinMismatch ? (
                   <FinanceFieldHint error>
                     {GSTIN_PAN_MISMATCH_MESSAGE}
                   </FinanceFieldHint>
-                ) : isFinanceViewer ? null : (
-                  <FinanceFieldHint>
-                    15-character alphanumeric GST identification number
-                  </FinanceFieldHint>
-                )}
+                ) : null}
               </FinanceFieldWrap>
 
               <FinanceFieldWrap theme="emerald">
-                <FinanceFieldLabel htmlFor="pan" required={!isFinanceViewer} theme="emerald">
+                <FinanceFieldLabel htmlFor="pan" required={canEditGstinPan} theme="emerald">
                   PAN
                 </FinanceFieldLabel>
                 <Input
@@ -628,120 +981,411 @@ export function FinanceTab({ hotelId }: FinanceTabProps) {
                   type="text"
                   placeholder="ABCDE1234F"
                   value={formData.pan}
-                  readOnly={isFinanceViewer}
+                  readOnly={!canEditGstinPan}
                   onChange={(e) => handlePanChange(e.target.value)}
                   maxLength={10}
                   className={cn(
-                    "font-mono uppercase",
-                    isFinanceViewer ? "bg-slate-50 text-slate-700" : "bg-white",
-                    (panLengthInvalid ||
-                      panFormatInvalid ||
-                      panGstinMismatch ||
-                      saveFieldErrors.pan) &&
+                    "h-9 font-mono uppercase",
+                    !canEditGstinPan ? "bg-slate-50 text-slate-700" : "bg-white",
+                    canEditGstinPan &&
+                      (panLengthInvalid ||
+                        panFormatInvalid ||
+                        panGstinMismatch ||
+                        saveFieldErrors.pan) &&
                       "border-red-500",
                   )}
                 />
                 {saveFieldErrors.pan ? (
                   <FinanceFieldHint error>{saveFieldErrors.pan}</FinanceFieldHint>
-                ) : panLengthInvalid ? (
+                ) : canEditGstinPan && panLengthInvalid ? (
                   <FinanceFieldHint error>
                     PAN must be exactly 10 characters
                   </FinanceFieldHint>
-                ) : panFormatInvalid ? (
+                ) : canEditGstinPan && panFormatInvalid ? (
                   <FinanceFieldHint error>
                     Invalid PAN format (5 letters + 4 digits + 1 letter)
                   </FinanceFieldHint>
-                ) : panGstinMismatch ? (
+                ) : canEditGstinPan && panGstinMismatch ? (
                   <FinanceFieldHint error>
                     {GSTIN_PAN_MISMATCH_MESSAGE}
                   </FinanceFieldHint>
-                ) : isFinanceViewer ? null : (
-                  <FinanceFieldHint>
-                    Must match characters 3–12 of GSTIN (business PAN)
-                  </FinanceFieldHint>
-                )}
+                ) : null}
               </FinanceFieldWrap>
             </div>
 
-            <FinanceFieldWrap theme="emerald">
-              <FinanceFieldLabel htmlFor="businessName" required={!isFinanceViewer} theme="emerald">
-                Business Name
-              </FinanceFieldLabel>
-              <Input
-                id="businessName"
-                type="text"
-                placeholder="Enter business name"
-                value={formData.businessName}
-                readOnly={isFinanceViewer}
-                onChange={(e) => handleChange("businessName", e.target.value)}
-                className={cn(
-                  isFinanceViewer ? "bg-slate-50 text-slate-700" : "bg-white",
-                  saveFieldErrors.businessName && "border-red-500",
-                )}
-              />
-              {saveFieldErrors.businessName ? (
-                <FinanceFieldHint error>{saveFieldErrors.businessName}</FinanceFieldHint>
-              ) : null}
-            </FinanceFieldWrap>
-
-            <FinanceFieldWrap theme="emerald">
-              <FinanceFieldLabel htmlFor="businessAddress" required={!isFinanceViewer} theme="emerald">
-                Business Address
-              </FinanceFieldLabel>
-              <FinanceTextarea
-                id="businessAddress"
-                rows={isFinanceViewer ? 2 : 3}
-                placeholder="Enter complete business address"
-                value={formData.businessAddress}
-                readOnly={isFinanceViewer}
-                onChange={(e) => handleChange("businessAddress", e.target.value)}
-                className={cn(
-                  isFinanceViewer && "bg-slate-50 text-slate-700",
-                  saveFieldErrors.businessAddress && "border-red-500",
-                )}
-              />
-              {saveFieldErrors.businessAddress ? (
-                <FinanceFieldHint error>
-                  {saveFieldErrors.businessAddress}
-                </FinanceFieldHint>
-              ) : null}
-            </FinanceFieldWrap>
-
-            {canEditFinance ? (
-              <div className="flex justify-end pt-0.5">
-                <Button
-                  type="button"
-                  onClick={() => void handleSaveBusiness()}
-                  disabled={
-                    savingBusiness ||
-                    savingBank ||
-                    !businessDirty ||
-                    panGstinMismatch
-                  }
-                  className="bg-emerald-700 text-white hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-60"
+            {canEditGstinPan ? (
+              <FinanceFieldWrap theme="emerald">
+                <FinanceFieldLabel
+                  htmlFor="gstCertificate"
+                  required={gstCertRequired}
+                  theme="emerald"
                 >
-                  {savingBusiness ? "Saving..." : "Save business information"}
-                </Button>
-              </div>
+                  GST certificate
+                </FinanceFieldLabel>
+                <p className="mt-0.5 text-[11px] leading-snug text-emerald-700/90">
+                  {gstCertRequired
+                    ? "Required for GSTIN change"
+                    : "Optional until GSTIN changes"}{" "}
+                  · PDF, JPG or PNG · Maximum 5 MB
+                </p>
+
+                {gstCertFile ? (
+                  <div className="mt-1.5 rounded-lg border border-emerald-200 bg-emerald-50/80 px-2.5 py-2">
+                    <div className="flex items-start gap-2">
+                      <Upload className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700" />
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-[13px] font-semibold text-emerald-950">
+                          {gstCertFile.name}
+                        </p>
+                        <p className="mt-0.5 text-[11px] text-emerald-700">
+                          New file selected
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        className="rounded p-1 text-emerald-700 hover:bg-emerald-100"
+                        aria-label="Remove selected GST certificate"
+                        onClick={() => {
+                          handleGstCertSelected(null);
+                          if (gstCertInputRef.current) {
+                            gstCertInputRef.current.value = "";
+                          }
+                        }}
+                      >
+                        <X className="h-4 w-4" />
+                      </button>
+                    </div>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      className="mt-1.5 h-7 border-emerald-300 px-2.5 text-[11px] font-semibold text-emerald-800 hover:bg-emerald-50"
+                      onClick={() => gstCertInputRef.current?.click()}
+                    >
+                      Replace document
+                    </Button>
+                  </div>
+                ) : existingGstCert ? (
+                  <div className="mt-1.5 rounded-lg border border-emerald-100 bg-white px-2.5 py-2">
+                    <div className="flex items-start gap-2">
+                      <FileText className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700" />
+                      <div className="min-w-0 flex-1">
+                        <div className="flex min-w-0 items-center gap-1.5">
+                          <p className="min-w-0 flex-1 truncate text-[13px] font-semibold text-slate-900">
+                            {existingGstCert.fileName || "GST certificate"}
+                          </p>
+                          <button
+                            type="button"
+                            className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-slate-200 text-slate-600 hover:bg-slate-50"
+                            title="Preview"
+                            aria-label="Preview GST certificate"
+                            onClick={() =>
+                              void handleViewFinanceDocument(existingGstCert)
+                            }
+                          >
+                            <Eye className="h-3.5 w-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-slate-200 text-slate-600 hover:bg-slate-50"
+                            title="Download"
+                            aria-label="Download GST certificate"
+                            onClick={() =>
+                              void handleViewFinanceDocument(existingGstCert)
+                            }
+                          >
+                            <Download className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                        <p className="mt-0.5 text-[11px] text-slate-500">
+                          Existing uploaded document
+                        </p>
+                      </div>
+                    </div>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      className="mt-1.5 h-7 border-emerald-300 px-2.5 text-[11px] font-semibold text-emerald-800 hover:bg-emerald-50"
+                      onClick={() => gstCertInputRef.current?.click()}
+                    >
+                      Replace document
+                    </Button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    className="mt-1.5 inline-flex h-8 items-center gap-2 rounded-lg border border-dashed border-emerald-300 bg-white px-3 text-[12px] font-semibold text-emerald-800 hover:bg-emerald-50"
+                    onClick={() => gstCertInputRef.current?.click()}
+                  >
+                    <Upload className="h-3.5 w-3.5" />
+                    Upload GST certificate
+                  </button>
+                )}
+
+                <input
+                  ref={gstCertInputRef}
+                  id="gstCertificate"
+                  type="file"
+                  accept=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/*"
+                  className="sr-only"
+                  onChange={(e) =>
+                    handleGstCertSelected(e.target.files?.[0] ?? null)
+                  }
+                />
+                {gstCertError || saveFieldErrors.gstCertificateDocumentKey ? (
+                  <FinanceFieldHint error>
+                    {gstCertError || saveFieldErrors.gstCertificateDocumentKey}
+                  </FinanceFieldHint>
+                ) : null}
+              </FinanceFieldWrap>
             ) : null}
+
+            <div className="grid grid-cols-1 gap-2">
+              <FinanceFieldWrap theme="emerald">
+                <FinanceFieldLabel
+                  htmlFor="businessName"
+                  required={!isFinanceViewer && !hotelOwnerLocksTaxIds}
+                  theme="emerald"
+                >
+                  Business Name
+                </FinanceFieldLabel>
+                <Input
+                  id="businessName"
+                  type="text"
+                  placeholder="Enter business name"
+                  value={formData.businessName}
+                  readOnly={isFinanceViewer || hotelOwnerLocksTaxIds}
+                  onChange={(e) => handleChange("businessName", e.target.value)}
+                  className={cn(
+                    "h-9",
+                    isFinanceViewer || hotelOwnerLocksTaxIds
+                      ? "bg-slate-50 text-slate-700"
+                      : "bg-white",
+                    saveFieldErrors.businessName && "border-red-500",
+                  )}
+                />
+                {saveFieldErrors.businessName ? (
+                  <FinanceFieldHint error>
+                    {saveFieldErrors.businessName}
+                  </FinanceFieldHint>
+                ) : null}
+              </FinanceFieldWrap>
+
+              <FinanceFieldWrap theme="emerald">
+                <FinanceFieldLabel
+                  htmlFor="businessAddress"
+                  required={!isFinanceViewer && !hotelOwnerLocksTaxIds}
+                  theme="emerald"
+                >
+                  Business Address
+                </FinanceFieldLabel>
+                <FinanceTextarea
+                  id="businessAddress"
+                  rows={2}
+                  placeholder="Enter complete business address"
+                  value={formData.businessAddress}
+                  readOnly={isFinanceViewer || hotelOwnerLocksTaxIds}
+                  onChange={(e) =>
+                    handleChange("businessAddress", e.target.value)
+                  }
+                  className={cn(
+                    "min-h-[2.5rem] resize-none py-2",
+                    (isFinanceViewer || hotelOwnerLocksTaxIds) &&
+                      "bg-slate-50 text-slate-700",
+                    saveFieldErrors.businessAddress && "border-red-500",
+                  )}
+                />
+                {saveFieldErrors.businessAddress ? (
+                  <FinanceFieldHint error>
+                    {saveFieldErrors.businessAddress}
+                  </FinanceFieldHint>
+                ) : null}
+              </FinanceFieldWrap>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-slate-200 bg-slate-50/80 px-2 py-1.5">
+              <div className="flex min-w-0 flex-wrap items-center gap-1.5 text-[11px] text-slate-600">
+                <span className="font-semibold text-slate-700">
+                  GST change history
+                </span>
+                {gstChangeRequest ? (
+                  <>
+                    <span className="text-slate-300">|</span>
+                    <span className="font-semibold text-slate-800">
+                      Request #{gstChangeRequest.id}
+                    </span>
+                    <span className="text-slate-300">|</span>
+                    <button
+                      type="button"
+                      data-readonly-allow="true"
+                      onClick={() => void openGstHistory()}
+                      className="font-semibold text-[#2f3d95] hover:underline"
+                    >
+                      View details
+                    </button>
+                    {gstChangeRequest.status === "PROCESSED" &&
+                    gstChangeRequest.bankReverifyRequired ? (
+                      <>
+                        <span className="text-slate-300">|</span>
+                        <span className="font-medium text-amber-800">
+                          Bank update required
+                        </span>
+                      </>
+                    ) : null}
+                  </>
+                ) : (
+                  <>
+                    <span className="text-slate-300">|</span>
+                    <span className="text-slate-500">No requests yet</span>
+                  </>
+                )}
+              </div>
+              <div className="flex shrink-0 flex-wrap items-center gap-2">
+                {canEditFinance && !hotelOwnerLocksTaxIds ? (
+                  <Button
+                    type="button"
+                    size="sm"
+                    onClick={() => void handleSaveBusiness()}
+                    disabled={
+                      savingBusiness ||
+                      savingBank ||
+                      !businessDirty ||
+                      panGstinMismatch ||
+                      (gstCertRequired && !gstCertFile)
+                    }
+                    className="h-7 bg-emerald-700 px-2.5 text-[11px] font-semibold text-white hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-60"
+                  >
+                    {savingBusiness ? "Saving..." : "Save business"}
+                  </Button>
+                ) : null}
+                {hotelOwnerLocksTaxIds && formData.gstin ? (
+                  <div className="flex flex-col items-end gap-0.5">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      disabled={
+                        submittingGstRequest ||
+                        savingBank ||
+                        gstChangeRequest?.status === "PENDING"
+                      }
+                      title={
+                        gstChangeRequest?.status === "PENDING"
+                          ? "A GST change request is already pending"
+                          : undefined
+                      }
+                      onClick={() => {
+                        if (gstChangeRequest?.status === "PENDING") {
+                          showToast(
+                            "A GST change request is already pending. Wait for it to be processed or rejected.",
+                            "error",
+                          );
+                          return;
+                        }
+                        setGstRequestGstin(formData.gstin);
+                        setGstRequestBusinessName(formData.businessName);
+                        setGstRequestBusinessAddress(formData.businessAddress);
+                        setGstRequestFile(null);
+                        setGstRequestError(null);
+                        if (gstRequestInputRef.current) {
+                          gstRequestInputRef.current.value = "";
+                        }
+                        setShowGstChangeForm(true);
+                      }}
+                      className="h-7 shrink-0 border-amber-300 bg-white px-2.5 text-[11px] font-semibold text-amber-900 hover:bg-amber-50 disabled:opacity-60"
+                    >
+                      Request GST change
+                    </Button>
+                    {gstChangeRequest?.status === "PENDING" ? (
+                      <p className="text-[10px] font-medium text-amber-800">
+                        Pending request #{gstChangeRequest.id} — new request
+                        blocked
+                      </p>
+                    ) : null}
+                  </div>
+                ) : null}
+              </div>
+            </div>
           </div>
         </FinanceSectionCard>
 
-        <FinanceSectionCard theme="teal" className="!p-3 sm:!p-4">
+        <FinanceSectionCard
+          theme="teal"
+          className={cn(
+            "min-w-0 overflow-hidden",
+            compactFinanceUi ? "!p-2.5 sm:!p-3" : "!p-3 sm:!p-4",
+          )}
+        >
           <div className="mb-2 flex flex-wrap items-start justify-between gap-2">
             <FinanceSectionHeader
               icon={Landmark}
               title="Bank Account Information"
-              subtitle={
-                isFinanceViewer
-                  ? undefined
-                  : "Cancelled cheque required for bank changes"
-              }
               theme="teal"
+              className="!mb-0"
             />
-            {bankVerificationStatus ? (
-              <FinanceBankBadge status={bankVerificationStatus} />
+            {bankChangeRequest || bankVerificationStatus ? (
+              <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
+                {bankVerificationStatus ? (
+                  <FinanceBankBadge status={bankVerificationStatus} />
+                ) : null}
+                {bankChangeRequest ? (
+                  <span
+                    className={cn(
+                      "inline-flex items-center rounded-md px-2 py-0.5 text-[11px] font-semibold ring-1 ring-inset",
+                      bankChangeRequest.status === "PENDING_APPROVAL"
+                        ? "bg-amber-50 text-amber-800 ring-amber-200"
+                        : bankChangeRequest.status === "REJECTED"
+                          ? "bg-rose-50 text-rose-800 ring-rose-200"
+                          : bankChangeRequest.status === "APPROVED"
+                            ? "bg-emerald-50 text-emerald-800 ring-emerald-200"
+                            : "bg-slate-50 text-slate-700 ring-slate-200",
+                    )}
+                  >
+                    {bankChangeRequest.status === "PENDING_APPROVAL"
+                      ? "Pending Approval"
+                      : bankChangeRequest.status === "REJECTED"
+                        ? "Bank change rejected"
+                        : bankChangeRequest.status === "APPROVED"
+                          ? "Bank change approved"
+                          : String(bankChangeRequest.status || "")
+                              .replace(/_/g, " ")
+                              .toLowerCase()
+                              .replace(/^\w/, (c) => c.toUpperCase())}
+                  </span>
+                ) : null}
+              </div>
             ) : null}
+          </div>
+
+          <div className="mb-2 flex flex-wrap items-center gap-2 rounded-md border border-slate-200 bg-slate-50/80 px-2 py-1.5">
+            <div className="flex min-w-0 flex-wrap items-center gap-1.5 text-[11px] text-slate-600">
+              <span className="font-semibold text-slate-700">
+                Bank change history
+              </span>
+              {bankChangeRequest ? (
+                <>
+                  <span className="text-slate-300">|</span>
+                  <span className="font-semibold text-slate-800">
+                    Request #{bankChangeRequest.id}
+                  </span>
+                  <span className="text-slate-300">|</span>
+                  <button
+                    type="button"
+                    data-readonly-allow="true"
+                    onClick={() => void openBankHistory()}
+                    className="font-semibold text-[#2f3d95] hover:underline"
+                  >
+                    View details
+                  </button>
+                </>
+              ) : (
+                <>
+                  <span className="text-slate-300">|</span>
+                  <span className="text-slate-500">No requests yet</span>
+                </>
+              )}
+            </div>
           </div>
 
           {bankCorrectionRequired ? (
@@ -777,7 +1421,7 @@ export function FinanceTab({ hotelId }: FinanceTabProps) {
                   <li>Update account holder / account number / IFSC as needed.</li>
                   <li>Upload a cancelled cheque that matches the new account.</li>
                   <li>
-                    Click <strong>Submit bank change for approval</strong>.
+                    Click <strong>Submit Bank Change Request</strong>.
                   </li>
                 </ol>
               ) : null}
@@ -790,204 +1434,102 @@ export function FinanceTab({ hotelId }: FinanceTabProps) {
             </div>
           ) : null}
 
-          {bankChangeRequest ? (
-            <div
-              className={cn(
-                "mb-2 rounded-md border px-2.5 py-2 text-sm",
-                bankChangeRequest.status === "PENDING_APPROVAL" &&
-                  "border-amber-200 bg-amber-50 text-amber-900",
-                bankChangeRequest.status === "REJECTED" &&
-                  "border-rose-200 bg-rose-50 text-rose-900",
-                bankChangeRequest.status === "APPROVED" &&
-                  "border-emerald-200 bg-emerald-50 text-emerald-900",
-              )}
-            >
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-[13px] font-semibold">
-                    Bank change #{bankChangeRequest.id}
-                  </span>
-                  <VendorBeneficiaryStatusPill value={bankChangeRequest.status} />
-                </div>
-                {!isFinanceViewer &&
-                (bankChangeRequest.status === "PENDING_APPROVAL" ||
-                  bankChangeRequest.status === "REJECTED") ? (
-                  <button
-                    type="button"
-                    onClick={() => setShowSubmittedRequest(true)}
-                    className="text-[12px] font-semibold underline underline-offset-2"
-                  >
-                    View submitted details
-                  </button>
-                ) : null}
-              </div>
-
-              {bankChangeRequest.status === "PENDING_APPROVAL" ? (
-                <p className="mt-1 text-[12px] opacity-90">
-                  {isFinanceViewer
-                    ? `Pending approval${bankChangeRequest.requestedAt ? ` · submitted ${new Date(bankChangeRequest.requestedAt).toLocaleString("en-IN")}` : ""}. Live fields below are currently approved.`
-                    : `Waiting for finance approval${bankChangeRequest.requestedAt ? ` · submitted ${new Date(bankChangeRequest.requestedAt).toLocaleString("en-IN")}` : ""}. Form below shows the currently approved account.`}
-                </p>
-              ) : null}
-
-              {bankChangeRequest.status === "REJECTED" ? (
-                <div className="space-y-2 text-[13px]">
-                  <div className="rounded-md bg-white/70 px-3 py-2 ring-1 ring-rose-100">
-                    <p className="text-[11px] font-semibold uppercase tracking-wide text-rose-700">
-                      Rejection reason
-                    </p>
-                    <p className="mt-1 font-medium text-rose-950">
-                      {bankChangeRequest.rejectionRemarks ||
-                        "No remarks were provided."}
-                    </p>
-                    <p className="mt-2 text-[12px] text-rose-800">
-                      Rejected
-                      {bankChangeRequest.rejectedByName
-                        ? ` by ${bankChangeRequest.rejectedByName}`
-                        : ""}
-                      {bankChangeRequest.rejectedAt
-                        ? ` on ${new Date(bankChangeRequest.rejectedAt).toLocaleString("en-IN")}`
-                        : ""}
-                      .
-                    </p>
-                  </div>
-                  <div className="rounded-md bg-white/70 px-3 py-2 ring-1 ring-rose-100">
-                    <p className="text-[11px] font-semibold uppercase tracking-wide text-rose-700">
-                      What to do next
-                    </p>
-                    <ol className="mt-1 list-decimal space-y-1 pl-4 text-[12px] text-rose-950">
-                      <li>Review the rejection reason above.</li>
-                      <li>
-                        Update account holder / account number / IFSC as needed.
-                      </li>
-                      <li>Upload a new cancelled cheque that matches the new account.</li>
-                      <li>
-                        Click <strong>Submit bank change for approval</strong> again.
-                      </li>
-                    </ol>
-                    <p className="mt-2 text-[12px] text-rose-800">
-                      Your currently approved bank account was not changed by this
-                      rejection.
-                    </p>
-                  </div>
-                </div>
-              ) : null}
-
-              {bankChangeRequest.status === "APPROVED" ? (
-                <p>
-                  Latest bank change was approved and applied to your active account
-                  {bankChangeRequest.approvedAt
-                    ? ` on ${new Date(bankChangeRequest.approvedAt).toLocaleString("en-IN")}`
-                    : ""}
-                  .
-                </p>
-              ) : null}
-            </div>
-          ) : null}
-
-          <div className="space-y-2">
+          <div className="min-w-0 space-y-2">
             {isFinanceViewer ? (
               <p className="text-[10px] font-semibold uppercase tracking-wide text-teal-700">
                 Currently approved
               </p>
             ) : null}
 
-            <FinanceFieldWrap theme="teal">
-              <FinanceFieldLabel htmlFor="verifiedLegalName" theme="teal">
-                Verified legal name
-              </FinanceFieldLabel>
-              <Input
-                id="verifiedLegalName"
-                type="text"
-                value={formData.businessName}
-                readOnly
-                className="bg-slate-50 text-slate-700"
-              />
-              <FinanceFieldHint>
-                From business name / GST-PAN details (read-only)
-              </FinanceFieldHint>
-            </FinanceFieldWrap>
-
-            <FinanceFieldWrap theme="teal">
-              <FinanceFieldLabel
-                htmlFor="bankAccountHolderName"
-                required={!isFinanceViewer}
-                theme="teal"
-              >
-                Account Holder Name
-              </FinanceFieldLabel>
-              <Input
-                id="bankAccountHolderName"
-                type="text"
-                placeholder={
-                  isFinanceViewer ? "—" : "Enter name as per bank records"
-                }
-                value={formData.bankAccountHolderName}
-                readOnly={isFinanceViewer}
-                onChange={(e) =>
-                  handleChange("bankAccountHolderName", e.target.value)
-                }
-                className={cn(
-                  isFinanceViewer ? "bg-slate-50 text-slate-700" : "bg-white",
-                  !isFinanceViewer &&
-                    (saveFieldErrors.bankAccountHolderName ||
-                      bankHolderLegalMismatch) &&
-                    "border-red-500",
-                )}
-              />
-              {isFinanceViewer ? null : saveFieldErrors.bankAccountHolderName ? (
-                <FinanceFieldHint error>
-                  {saveFieldErrors.bankAccountHolderName}
-                </FinanceFieldHint>
-              ) : !hasVerifiedLegalName(formData.businessName) ? (
-                <FinanceFieldHint error>
-                  {BANK_HOLDER_LEGAL_NAME_MISSING_MESSAGE}
-                </FinanceFieldHint>
-              ) : formData.bankAccountHolderName.trim() &&
-                legalNamesMatch(
-                  formData.businessName,
-                  formData.bankAccountHolderName,
-                ) ? (
+            {!hotelOwnerLocksTaxIds ? (
+              <FinanceFieldWrap theme="teal">
+                <FinanceFieldLabel htmlFor="verifiedLegalName" theme="teal">
+                  Verified legal name
+                </FinanceFieldLabel>
+                <Input
+                  id="verifiedLegalName"
+                  type="text"
+                  value={formData.businessName}
+                  readOnly
+                  className="h-9 bg-slate-50 text-slate-700"
+                />
                 <FinanceFieldHint>
-                  <span className="inline-flex items-center gap-1.5 font-medium text-emerald-700">
-                    <CheckCircle2 className="h-3.5 w-3.5" aria-hidden />
-                    Matches verified legal name
-                  </span>
+                  From business name / GST-PAN details (read-only)
                 </FinanceFieldHint>
-              ) : bankHolderLegalMismatch ? (
-                <FinanceFieldHint error>
-                  {BANK_HOLDER_LEGAL_NAME_MISMATCH_MESSAGE}
-                </FinanceFieldHint>
-              ) : (
-                <FinanceFieldHint>
-                  Must match business legal name (spacing/case differences are OK)
-                </FinanceFieldHint>
-              )}
-            </FinanceFieldWrap>
+              </FinanceFieldWrap>
+            ) : null}
 
-            <FinanceFieldWrap theme="teal">
-              <FinanceFieldLabel
-                htmlFor="bankAccountNumber"
-                required={!isFinanceViewer}
-                theme="teal"
-              >
-                Bank Account Number
-              </FinanceFieldLabel>
-              <Input
-                id="bankAccountNumber"
-                type="text"
-                placeholder={isFinanceViewer ? "—" : "Enter bank account number"}
-                value={formData.bankAccountNumber}
-                readOnly={isFinanceViewer}
-                onChange={(e) =>
-                  handleChange("bankAccountNumber", e.target.value)
-                }
-                className={cn(
-                  "font-mono",
-                  isFinanceViewer ? "bg-slate-50 text-slate-700" : "bg-white",
+            <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
+              <FinanceFieldWrap theme="teal">
+                <FinanceFieldLabel
+                  htmlFor="bankAccountHolderName"
+                  required={!isFinanceViewer}
+                  theme="teal"
+                >
+                  Account Holder Name
+                </FinanceFieldLabel>
+                <div className="relative">
+                  <Input
+                    id="bankAccountHolderName"
+                    type="text"
+                    placeholder={
+                      hasVerifiedLegalName(formData.businessName)
+                        ? undefined
+                        : "Complete verified GST legal name first"
+                    }
+                    value={formData.bankAccountHolderName || formData.businessName}
+                    readOnly
+                    disabled
+                    className="h-9 bg-slate-50 pr-9 text-slate-700"
+                    aria-readonly="true"
+                  />
+                  <Lock
+                    className="pointer-events-none absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400"
+                    aria-hidden
+                  />
+                </div>
+                {!hasVerifiedLegalName(formData.businessName) ? (
+                  <p className="mt-1 flex items-start gap-1 text-[10px] font-medium leading-snug text-red-600">
+                    <AlertCircle className="mt-px h-3 w-3 shrink-0" aria-hidden />
+                    <span>{BANK_HOLDER_LEGAL_NAME_MISSING_MESSAGE}</span>
+                  </p>
+                ) : (
+                  <FinanceFieldHint>
+                    <span className="inline-flex items-start gap-1 text-[10px] font-medium text-slate-600">
+                      <Lock className="mt-px h-3 w-3 shrink-0" aria-hidden />
+                      Automatically populated from verified GST Legal Name.
+                      Editing is not allowed.
+                    </span>
+                  </FinanceFieldHint>
                 )}
-              />
-            </FinanceFieldWrap>
+              </FinanceFieldWrap>
+
+              <FinanceFieldWrap theme="teal">
+                <FinanceFieldLabel
+                  htmlFor="bankAccountNumber"
+                  required={!isFinanceViewer}
+                  theme="teal"
+                >
+                  Bank Account Number
+                </FinanceFieldLabel>
+                <Input
+                  id="bankAccountNumber"
+                  type="text"
+                  placeholder={
+                    isFinanceViewer ? "—" : "Enter bank account number"
+                  }
+                  value={formData.bankAccountNumber}
+                  readOnly={isFinanceViewer}
+                  onChange={(e) =>
+                    handleChange("bankAccountNumber", e.target.value)
+                  }
+                  className={cn(
+                    "h-9 font-mono",
+                    isFinanceViewer ? "bg-slate-50 text-slate-700" : "bg-white",
+                  )}
+                />
+              </FinanceFieldWrap>
+            </div>
 
             <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
               <FinanceFieldWrap theme="teal">
@@ -1005,9 +1547,10 @@ export function FinanceTab({ hotelId }: FinanceTabProps) {
                   value={formData.bankName}
                   readOnly={isFinanceViewer}
                   onChange={(e) => handleChange("bankName", e.target.value)}
-                  className={
-                    isFinanceViewer ? "bg-slate-50 text-slate-700" : "bg-white"
-                  }
+                  className={cn(
+                    "h-9",
+                    isFinanceViewer ? "bg-slate-50 text-slate-700" : "bg-white",
+                  )}
                 />
               </FinanceFieldWrap>
 
@@ -1028,7 +1571,7 @@ export function FinanceTab({ hotelId }: FinanceTabProps) {
                   onChange={(e) => handleIfscChange(e.target.value)}
                   maxLength={11}
                   className={cn(
-                    "font-mono uppercase",
+                    "h-9 font-mono uppercase",
                     isFinanceViewer ? "bg-slate-50 text-slate-700" : "bg-white",
                     !isFinanceViewer &&
                       (ifscLengthInvalid || ifscFormatInvalid) &&
@@ -1043,82 +1586,31 @@ export function FinanceTab({ hotelId }: FinanceTabProps) {
                   <FinanceFieldHint error>
                     Invalid IFSC format (4 letters + 0 + 6 digits)
                   </FinanceFieldHint>
-                ) : (
-                  <FinanceFieldHint>Format: HDFC0001234</FinanceFieldHint>
-                )}
+                ) : null}
+              </FinanceFieldWrap>
+
+              <FinanceFieldWrap theme="teal" className="md:col-span-2">
+                <FinanceFieldLabel
+                  htmlFor="bankBranch"
+                  required={!isFinanceViewer}
+                  theme="teal"
+                >
+                  Bank Branch
+                </FinanceFieldLabel>
+                <Input
+                  id="bankBranch"
+                  type="text"
+                  placeholder={isFinanceViewer ? "—" : "Enter bank branch name"}
+                  value={formData.bankBranch}
+                  readOnly={isFinanceViewer}
+                  onChange={(e) => handleChange("bankBranch", e.target.value)}
+                  className={cn(
+                    "h-9",
+                    isFinanceViewer ? "bg-slate-50 text-slate-700" : "bg-white",
+                  )}
+                />
               </FinanceFieldWrap>
             </div>
-
-            <FinanceFieldWrap theme="teal">
-              <FinanceFieldLabel
-                htmlFor="bankBranch"
-                required={!isFinanceViewer}
-                theme="teal"
-              >
-                Bank Branch
-              </FinanceFieldLabel>
-              <Input
-                id="bankBranch"
-                type="text"
-                placeholder={isFinanceViewer ? "—" : "Enter bank branch name"}
-                value={formData.bankBranch}
-                readOnly={isFinanceViewer}
-                onChange={(e) => handleChange("bankBranch", e.target.value)}
-                className={
-                  isFinanceViewer ? "bg-slate-50 text-slate-700" : "bg-white"
-                }
-              />
-            </FinanceFieldWrap>
-
-            {isFinanceViewer &&
-            bankChangeRequest &&
-            (bankChangeRequest.status === "PENDING_APPROVAL" ||
-              bankChangeRequest.status === "REJECTED") ? (
-              <div className="rounded-md border border-slate-200 bg-white px-2.5 py-2">
-                <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
-                  <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-600">
-                    Submitted #{bankChangeRequest.id}
-                  </p>
-                  {bankChangeRequest.bankProofDocumentUrl ? (
-                    <a
-                      href={bankChangeRequest.bankProofDocumentUrl}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#2f3d95] hover:underline"
-                    >
-                      <FileText className="h-3.5 w-3.5" />
-                      Proof
-                    </a>
-                  ) : null}
-                </div>
-                <div className="grid grid-cols-2 gap-1.5 lg:grid-cols-3">
-                  {(
-                    [
-                      [
-                        "Holder",
-                        bankChangeRequest.proposedAccountHolderName,
-                      ],
-                      ["Account", bankChangeRequest.proposedAccountNumber],
-                      ["IFSC", bankChangeRequest.proposedIfsc],
-                      ["Bank", bankChangeRequest.proposedBankName],
-                      ["Branch", bankChangeRequest.proposedBankBranch],
-                    ] as const
-                  ).map(([label, value]) => (
-                    <div
-                      key={label}
-                      className="rounded-md border border-slate-100 bg-slate-50 px-2 py-1.5"
-                    >
-                      <p className="text-[9px] font-semibold uppercase tracking-wide text-slate-500">
-                        {label}
-                      </p>
-                      <p className="mt-0.5 break-all text-[12px] font-semibold text-slate-900">
-                        {value || "—"}
-                      </p>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            ) : null}
 
             {canEditFinance ? (
               <FinanceFieldWrap theme="teal">
@@ -1129,40 +1621,111 @@ export function FinanceTab({ hotelId }: FinanceTabProps) {
                 >
                   Cancelled cheque
                 </FinanceFieldLabel>
-                <p className="mb-2 text-xs text-teal-700">
-                  Required when you change bank details. PDF, JPG, or PNG · max 5 MB.
+                <p className="mt-0.5 text-[11px] leading-snug text-teal-700/90">
+                  {bankDirty ? "Required document" : "Optional until bank details change"}{" "}
+                  · PDF, JPG or PNG · Maximum 5 MB
                 </p>
-                {existingCheque && !chequeFile ? (
-                  <div className="mb-2 flex items-center gap-2 rounded-lg border border-teal-100 bg-white px-3 py-2 text-sm text-slate-700">
-                    <FileText className="h-4 w-4 shrink-0 text-teal-700" />
-                    <span className="min-w-0 flex-1 truncate">
-                      On file: {existingCheque.fileName || "Cancelled cheque"}
-                    </span>
-                  </div>
-                ) : null}
+
                 {chequeFile ? (
-                  <div className="mb-2 flex items-center gap-2 rounded-lg border border-teal-200 bg-teal-50 px-3 py-2 text-sm text-teal-900">
-                    <Upload className="h-4 w-4 shrink-0" />
-                    <span className="min-w-0 flex-1 truncate">{chequeFile.name}</span>
-                    <button
+                  <div className="mt-1.5 rounded-lg border border-teal-200 bg-teal-50/80 px-2.5 py-2">
+                    <div className="flex items-start gap-2">
+                      <Upload className="mt-0.5 h-4 w-4 shrink-0 text-teal-700" />
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-[13px] font-semibold text-teal-950">
+                          {chequeFile.name}
+                        </p>
+                        <p className="mt-0.5 text-[11px] text-teal-700">
+                          New file selected
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        className="rounded p-1 text-teal-700 hover:bg-teal-100"
+                        aria-label="Remove selected cheque"
+                        onClick={() => {
+                          handleChequeSelected(null);
+                          if (chequeInputRef.current) {
+                            chequeInputRef.current.value = "";
+                          }
+                        }}
+                      >
+                        <X className="h-4 w-4" />
+                      </button>
+                    </div>
+                    <Button
                       type="button"
-                      className="rounded p-1 text-teal-700 hover:bg-teal-100"
-                      aria-label="Remove selected cheque"
-                      onClick={() => {
-                        handleChequeSelected(null);
-                        if (chequeInputRef.current) chequeInputRef.current.value = "";
-                      }}
+                      size="sm"
+                      variant="outline"
+                      className="mt-1.5 h-7 border-teal-300 px-2.5 text-[11px] font-semibold text-teal-800 hover:bg-teal-50"
+                      onClick={() => chequeInputRef.current?.click()}
                     >
-                      <X className="h-4 w-4" />
-                    </button>
+                      Replace document
+                    </Button>
                   </div>
-                ) : null}
+                ) : existingCheque ? (
+                  <div className="mt-1.5 rounded-lg border border-teal-100 bg-white px-2.5 py-2">
+                    <div className="flex items-start gap-2">
+                      <FileText className="mt-0.5 h-4 w-4 shrink-0 text-teal-700" />
+                      <div className="min-w-0 flex-1">
+                        <div className="flex min-w-0 items-center gap-1.5">
+                          <p className="min-w-0 flex-1 truncate text-[13px] font-semibold text-slate-900">
+                            {existingCheque.fileName || "Cancelled cheque"}
+                          </p>
+                          <button
+                            type="button"
+                            className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-slate-200 text-slate-600 hover:bg-slate-50"
+                            title="Preview"
+                            aria-label="Preview cancelled cheque"
+                            onClick={() =>
+                              void handleViewFinanceDocument(existingCheque)
+                            }
+                          >
+                            <Eye className="h-3.5 w-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-slate-200 text-slate-600 hover:bg-slate-50"
+                            title="Download"
+                            aria-label="Download cancelled cheque"
+                            onClick={() =>
+                              void handleViewFinanceDocument(existingCheque)
+                            }
+                          >
+                            <Download className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                        <p className="mt-0.5 text-[11px] text-slate-500">
+                          Existing uploaded document
+                        </p>
+                      </div>
+                    </div>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      className="mt-1.5 h-7 border-teal-300 px-2.5 text-[11px] font-semibold text-teal-800 hover:bg-teal-50"
+                      onClick={() => chequeInputRef.current?.click()}
+                    >
+                      Replace document
+                    </Button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    className="mt-1.5 inline-flex h-8 items-center gap-2 rounded-lg border border-dashed border-teal-300 bg-white px-3 text-[12px] font-semibold text-teal-800 hover:bg-teal-50"
+                    onClick={() => chequeInputRef.current?.click()}
+                  >
+                    <Upload className="h-3.5 w-3.5" />
+                    Upload cancelled cheque
+                  </button>
+                )}
+
                 <input
                   ref={chequeInputRef}
                   id="cancelledCheque"
                   type="file"
                   accept=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/*"
-                  className="block w-full text-sm text-slate-600 file:mr-3 file:rounded-lg file:border-0 file:bg-teal-700 file:px-3 file:py-2 file:text-sm file:font-semibold file:text-white hover:file:bg-teal-800"
+                  className="sr-only"
                   onChange={(e) =>
                     handleChequeSelected(e.target.files?.[0] ?? null)
                   }
@@ -1170,10 +1733,6 @@ export function FinanceTab({ hotelId }: FinanceTabProps) {
                 {chequeError || saveFieldErrors.bankProofDocumentKey ? (
                   <FinanceFieldHint error>
                     {chequeError || saveFieldErrors.bankProofDocumentKey}
-                  </FinanceFieldHint>
-                ) : bankDirty ? (
-                  <FinanceFieldHint>
-                    Upload a cancelled cheque matching the new account before saving.
                   </FinanceFieldHint>
                 ) : null}
               </FinanceFieldWrap>
@@ -1201,7 +1760,7 @@ export function FinanceTab({ hotelId }: FinanceTabProps) {
             ) : null}
 
             {canEditFinance ? (
-              <div className="flex justify-end pt-0.5">
+              <div className="flex min-w-0 justify-end pt-0.5">
                 <Button
                   type="button"
                   onClick={() => void handleSaveBank()}
@@ -1209,116 +1768,566 @@ export function FinanceTab({ hotelId }: FinanceTabProps) {
                     savingBank ||
                     savingBusiness ||
                     !bankDirty ||
-                    bankHolderLegalMismatch
+                    !hasVerifiedLegalName(formData.businessName) ||
+                    gstinInvalid ||
+                    panGstinMismatch
                   }
-                  className="bg-teal-700 text-white hover:bg-teal-800 disabled:cursor-not-allowed disabled:opacity-60"
+                  className="max-w-full bg-teal-700 px-3 text-[13px] text-white hover:bg-teal-800 disabled:cursor-not-allowed disabled:opacity-60 sm:px-4"
                 >
-                  {savingBank
-                    ? "Submitting..."
-                    : "Submit bank change for approval"}
+                  {savingBank ? "Submitting..." : "Submit Bank Change Request"}
                 </Button>
               </div>
             ) : null}
           </div>
         </FinanceSectionCard>
         </div>
+
+        {canViewFinanceDocuments ? (
+          <FinanceSectionCard theme="emerald" className="!p-3 sm:!p-4">
+            <FinanceSectionHeader
+              icon={FileText}
+              title="Finance documents"
+              subtitle="GST certificate, cancelled cheque, and agreement"
+              theme="emerald"
+            />
+            <div className="grid grid-cols-1 gap-2 md:grid-cols-3">
+              {FINANCE_REVIEW_DOC_TYPES.map(({ type, label }) => {
+                const doc =
+                  reviewDocuments.find((item) => item.docType === type) ?? null;
+                const docId = doc ? getDocumentId(doc) : null;
+                const isOpening = docId != null && viewingDocId === docId;
+                return (
+                  <div
+                    key={type}
+                    className="rounded-lg border border-emerald-100 bg-emerald-50/40 px-3 py-2.5"
+                  >
+                    <p className="text-[12px] font-semibold text-emerald-900">
+                      {label}
+                    </p>
+                    {doc ? (
+                      <>
+                        <p className="mt-1 truncate text-[11px] text-slate-600">
+                          {doc.fileName || "Uploaded document"}
+                        </p>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          data-readonly-allow="true"
+                          className="mt-2 h-8 gap-1.5 border-emerald-200 bg-white text-emerald-800 hover:bg-emerald-50"
+                          disabled={isOpening}
+                          onClick={() => void handleViewFinanceDocument(doc)}
+                        >
+                          {isOpening ? (
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          ) : (
+                            <Eye className="h-3.5 w-3.5" />
+                          )}
+                          View
+                        </Button>
+                      </>
+                    ) : (
+                      <p className="mt-1 text-[11px] text-slate-500">
+                        Not uploaded
+                      </p>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </FinanceSectionCard>
+        ) : null}
       </div>
 
-      {showSubmittedRequest && bankChangeRequest ? (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4">
-          <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-xl bg-white p-5 shadow-xl">
-            <div className="mb-3 flex items-start justify-between gap-3">
+      {historyKind ? (
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/40 p-3 sm:items-center">
+          <div className="flex max-h-[90vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xl">
+            <div className="flex items-start justify-between gap-3 border-b border-slate-100 px-4 py-3">
               <div>
-                <p className="text-[11px] font-semibold uppercase tracking-wide text-teal-700">
-                  Submitted request #{bankChangeRequest.id}
+                <h3 className="text-[15px] font-bold text-slate-900">
+                  {historyKind === "bank"
+                    ? "Bank change requests"
+                    : "GST change requests"}
+                </h3>
+                <p className="mt-0.5 text-[12px] text-slate-500">
+                  Full details of every change you submitted
                 </p>
-                <div className="mt-1">
-                  <VendorBeneficiaryStatusPill value={bankChangeRequest.status} />
-                </div>
               </div>
               <button
                 type="button"
-                className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100"
-                aria-label="Close"
-                onClick={() => setShowSubmittedRequest(false)}
+                data-readonly-allow="true"
+                className="rounded-lg border border-slate-200 px-2 py-1 text-[12px] font-semibold text-slate-600"
+                onClick={() => setHistoryKind(null)}
               >
-                <X className="h-5 w-5" />
+                Close
               </button>
             </div>
 
-            <p className="mb-3 text-[12px] text-slate-600">
-              Form fields show the approved live account. This popup shows what you
-              submitted for approval.
-            </p>
-
-            <div className="grid gap-2 sm:grid-cols-2">
-              {(
-                [
-                  ["Holder", bankChangeRequest.proposedAccountHolderName, bankChangeRequest.oldAccountHolderName],
-                  ["Account", bankChangeRequest.proposedAccountNumber, bankChangeRequest.oldAccountNumber],
-                  ["IFSC", bankChangeRequest.proposedIfsc, bankChangeRequest.oldIfsc],
-                  ["Bank", bankChangeRequest.proposedBankName, bankChangeRequest.oldBankName],
-                  ["Branch", bankChangeRequest.proposedBankBranch, bankChangeRequest.oldBankBranch],
-                ] as const
-              ).map(([label, proposed, previous]) => (
-                <div
-                  key={label}
-                  className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2"
-                >
-                  <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">
-                    {label}
-                  </p>
-                  <p className="mt-0.5 break-all text-[13px] font-semibold text-slate-900">
-                    {proposed || "—"}
-                  </p>
-                  {previous ? (
-                    <p className="mt-0.5 break-all text-[11px] text-slate-500">
-                      Was: {previous}
-                    </p>
-                  ) : null}
+            <div className="flex-1 overflow-y-auto px-4 py-3">
+              {historyLoading ? (
+                <div className="flex items-center justify-center gap-2 py-10 text-[13px] text-slate-500">
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  Loading history…
                 </div>
-              ))}
-            </div>
+              ) : historyKind === "bank" ? (
+                bankHistory.length === 0 ? (
+                  <p className="py-8 text-center text-[13px] text-slate-500">
+                    No bank change requests yet.
+                  </p>
+                ) : (
+                  <ul className="space-y-3">
+                    {bankHistory.map((row) => (
+                      <li
+                        key={row.id}
+                        className="rounded-xl border border-slate-200 bg-white px-3 py-3 shadow-sm"
+                      >
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="text-[13px] font-semibold text-slate-900">
+                            Request #{row.id}
+                          </span>
+                          <VendorBeneficiaryStatusPill value={row.status} />
+                          {row.requestSource ? (
+                            <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-slate-600">
+                              {formatStatusLabel(row.requestSource)}
+                            </span>
+                          ) : null}
+                        </div>
 
-            {bankChangeRequest.bankProofDocumentUrl ? (
-              <a
-                href={bankChangeRequest.bankProofDocumentUrl}
-                target="_blank"
-                rel="noreferrer"
-                className="mt-3 inline-flex items-center gap-2 text-[13px] font-semibold text-[#2f3d95] hover:underline"
-              >
-                <FileText className="h-4 w-4" />
-                View cancelled cheque / bank proof
-              </a>
-            ) : null}
+                        <dl className="mt-2 grid gap-1.5 text-[12px] sm:grid-cols-2">
+                          <div>
+                            <dt className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+                              Requested
+                            </dt>
+                            <dd className="font-medium text-slate-800">
+                              {row.requestedAt
+                                ? new Date(row.requestedAt).toLocaleString(
+                                    "en-IN",
+                                  )
+                                : "—"}
+                              {row.requestedByName
+                                ? ` · ${row.requestedByName}`
+                                : ""}
+                            </dd>
+                          </div>
+                          <div>
+                            <dt className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+                              Response
+                            </dt>
+                            <dd className="font-medium text-slate-800">
+                              {row.approvedAt
+                                ? `Approved ${new Date(row.approvedAt).toLocaleString("en-IN")}${row.approvedByName ? ` · ${row.approvedByName}` : ""}`
+                                : row.rejectedAt
+                                  ? `Rejected ${new Date(row.rejectedAt).toLocaleString("en-IN")}${row.rejectedByName ? ` · ${row.rejectedByName}` : ""}`
+                                  : row.cancelledAt
+                                    ? `Cancelled ${new Date(row.cancelledAt).toLocaleString("en-IN")}`
+                                    : formatStatusLabel(row.status)}
+                            </dd>
+                          </div>
+                        </dl>
 
-            {bankChangeRequest.status === "REJECTED" ? (
-              <div className="mt-3 rounded-lg bg-rose-50 px-3 py-2 text-[13px] text-rose-900 ring-1 ring-rose-100">
-                <p className="font-semibold">Rejection reason</p>
-                <p className="mt-1">
-                  {bankChangeRequest.rejectionRemarks || "No remarks provided."}
+                        <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                          <HistoryCompareBlock
+                            title="Previous (live at request)"
+                            tone="slate"
+                            rows={[
+                              ["Holder", row.oldAccountHolderName],
+                              ["Account", row.oldAccountNumber],
+                              ["IFSC", row.oldIfsc],
+                              ["Bank", row.oldBankName],
+                              ["Branch", row.oldBankBranch],
+                            ]}
+                          />
+                          <HistoryCompareBlock
+                            title="Proposed"
+                            tone="teal"
+                            rows={[
+                              ["Holder", row.proposedAccountHolderName],
+                              ["Account", row.proposedAccountNumber],
+                              ["IFSC", row.proposedIfsc],
+                              ["Bank", row.proposedBankName],
+                              ["Branch", row.proposedBankBranch],
+                            ]}
+                          />
+                        </div>
+
+                        {row.bankProofDocumentUrl ? (
+                          <a
+                            href={row.bankProofDocumentUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="mt-3 inline-flex items-center gap-1.5 text-[12px] font-semibold text-[#2f3d95] hover:underline"
+                          >
+                            <FileText className="h-3.5 w-3.5" />
+                            View cancelled cheque / bank proof
+                          </a>
+                        ) : null}
+
+                        {row.rejectionRemarks ? (
+                          <p className="mt-2 rounded-lg bg-rose-50 px-2.5 py-1.5 text-[12px] text-rose-900 ring-1 ring-rose-100">
+                            <span className="font-semibold">Rejection: </span>
+                            {row.rejectionRemarks}
+                          </p>
+                        ) : row.approvalRemarks ? (
+                          <p className="mt-2 rounded-lg bg-emerald-50 px-2.5 py-1.5 text-[12px] text-emerald-900 ring-1 ring-emerald-100">
+                            <span className="font-semibold">Approval remarks: </span>
+                            {row.approvalRemarks}
+                          </p>
+                        ) : null}
+                      </li>
+                    ))}
+                  </ul>
+                )
+              ) : gstHistory.length === 0 ? (
+                <p className="py-8 text-center text-[13px] text-slate-500">
+                  No GST change requests yet.
                 </p>
-                <p className="mt-1 text-[12px]">
-                  {bankChangeRequest.rejectedAt
-                    ? new Date(bankChangeRequest.rejectedAt).toLocaleString("en-IN")
-                    : ""}
-                  {bankChangeRequest.rejectedByName
-                    ? ` · ${bankChangeRequest.rejectedByName}`
-                    : ""}
+              ) : (
+                <ul className="space-y-3">
+                  {gstHistory.map((row) => (
+                    <li
+                      key={row.id}
+                      className="rounded-xl border border-slate-200 bg-white px-3 py-3 shadow-sm"
+                    >
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-[13px] font-semibold text-slate-900">
+                          Request #{row.id}
+                        </span>
+                        <VendorBeneficiaryStatusPill value={row.status} />
+                        {row.requestSource ? (
+                          <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-slate-600">
+                            {formatStatusLabel(row.requestSource)}
+                          </span>
+                        ) : null}
+                        {row.bankReverifyRequired ? (
+                          <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-amber-800 ring-1 ring-amber-200">
+                            Bank reverify required
+                          </span>
+                        ) : null}
+                      </div>
+
+                      <dl className="mt-2 grid gap-1.5 text-[12px] sm:grid-cols-2">
+                        <div>
+                          <dt className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+                            Requested
+                          </dt>
+                          <dd className="font-medium text-slate-800">
+                            {row.requestedAt
+                              ? new Date(row.requestedAt).toLocaleString(
+                                  "en-IN",
+                                )
+                              : "—"}
+                            {row.requestedByName
+                              ? ` · ${row.requestedByName}`
+                              : ""}
+                          </dd>
+                        </div>
+                        <div>
+                          <dt className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+                            Response
+                          </dt>
+                          <dd className="font-medium text-slate-800">
+                            {row.processedAt
+                              ? `Processed ${new Date(row.processedAt).toLocaleString("en-IN")}${row.processedByName ? ` · ${row.processedByName}` : ""}`
+                              : row.rejectedAt
+                                ? `Rejected ${new Date(row.rejectedAt).toLocaleString("en-IN")}${row.rejectedByName ? ` · ${row.rejectedByName}` : ""}`
+                                : formatStatusLabel(row.status)}
+                          </dd>
+                        </div>
+                      </dl>
+
+                      <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                        <HistoryCompareBlock
+                          title="Previous (live at request)"
+                          tone="slate"
+                          rows={[
+                            ["GSTIN", row.oldGstin],
+                            ["PAN", row.oldPan],
+                            ["Legal name", row.oldBusinessName],
+                            ["Address", row.oldBusinessAddress],
+                          ]}
+                        />
+                        <HistoryCompareBlock
+                          title="Proposed"
+                          tone="amber"
+                          rows={[
+                            ["GSTIN", row.proposedGstin],
+                            ["PAN", row.proposedPan],
+                            ["Legal name", row.proposedBusinessName],
+                            ["Address", row.proposedBusinessAddress],
+                          ]}
+                        />
+                      </div>
+
+                      {row.gstCertificateDocumentUrl ? (
+                        <a
+                          href={row.gstCertificateDocumentUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="mt-3 inline-flex items-center gap-1.5 text-[12px] font-semibold text-[#2f3d95] hover:underline"
+                        >
+                          <FileText className="h-3.5 w-3.5" />
+                          View GST certificate
+                        </a>
+                      ) : null}
+
+                      {row.rejectionRemarks ? (
+                        <p className="mt-2 rounded-lg bg-rose-50 px-2.5 py-1.5 text-[12px] text-rose-900 ring-1 ring-rose-100">
+                          <span className="font-semibold">Rejection: </span>
+                          {row.rejectionRemarks}
+                        </p>
+                      ) : row.processRemarks ? (
+                        <p className="mt-2 rounded-lg bg-emerald-50 px-2.5 py-1.5 text-[12px] text-emerald-900 ring-1 ring-emerald-100">
+                          <span className="font-semibold">Process remarks: </span>
+                          {row.processRemarks}
+                        </p>
+                      ) : null}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {showGstChangeForm ? (
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/40 p-3 sm:items-center">
+          <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-slate-200 bg-white shadow-xl">
+            <div className="flex items-start justify-between gap-3 border-b border-slate-100 px-4 py-3">
+              <div>
+                <h3 className="text-[15px] font-bold text-slate-900">
+                  Request GST change
+                </h3>
+                <p className="mt-0.5 text-[12px] text-slate-500">
+                  Submit proposed GSTIN, legal name, address and GST certificate
+                  for finance approval. Live details stay unchanged until
+                  processed.
                 </p>
               </div>
-            ) : null}
+              <button
+                type="button"
+                className="rounded-lg border border-slate-200 px-2 py-1 text-[12px] font-semibold text-slate-600"
+                onClick={() => {
+                  if (submittingGstRequest) return;
+                  setShowGstChangeForm(false);
+                  setGstRequestError(null);
+                }}
+              >
+                Close
+              </button>
+            </div>
 
-            <Button
-              type="button"
-              className="mt-4 w-full bg-slate-800 text-white hover:bg-slate-900"
-              onClick={() => setShowSubmittedRequest(false)}
-            >
-              Close
-            </Button>
+            <div className="space-y-3 px-4 py-3">
+              <FinanceFieldWrap theme="emerald">
+                <FinanceFieldLabel htmlFor="gstRequestGstin" required theme="emerald">
+                  Proposed GSTIN
+                </FinanceFieldLabel>
+                <Input
+                  id="gstRequestGstin"
+                  value={gstRequestGstin}
+                  maxLength={15}
+                  className="font-mono uppercase"
+                  onChange={(e) =>
+                    setGstRequestGstin(
+                      e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ""),
+                    )
+                  }
+                />
+              </FinanceFieldWrap>
+
+              <FinanceFieldWrap theme="emerald">
+                <FinanceFieldLabel
+                  htmlFor="gstRequestBusinessName"
+                  required
+                  theme="emerald"
+                >
+                  Proposed legal / business name
+                </FinanceFieldLabel>
+                <Input
+                  id="gstRequestBusinessName"
+                  value={gstRequestBusinessName}
+                  onChange={(e) => setGstRequestBusinessName(e.target.value)}
+                />
+              </FinanceFieldWrap>
+
+              <FinanceFieldWrap theme="emerald">
+                <FinanceFieldLabel
+                  htmlFor="gstRequestBusinessAddress"
+                  required
+                  theme="emerald"
+                >
+                  Proposed business address
+                </FinanceFieldLabel>
+                <FinanceTextarea
+                  id="gstRequestBusinessAddress"
+                  rows={3}
+                  value={gstRequestBusinessAddress}
+                  onChange={(e) => setGstRequestBusinessAddress(e.target.value)}
+                />
+              </FinanceFieldWrap>
+
+              <FinanceFieldWrap theme="emerald">
+                <FinanceFieldLabel
+                  htmlFor="gstRequestCertificate"
+                  required
+                  theme="emerald"
+                >
+                  GST certificate
+                </FinanceFieldLabel>
+                <p className="mt-0.5 text-[11px] leading-snug text-emerald-700/90">
+                  Required · PDF, JPG or PNG · Maximum 5 MB
+                </p>
+                {gstRequestFile ? (
+                  <div className="mt-1.5 rounded-lg border border-emerald-200 bg-emerald-50/80 px-2.5 py-2">
+                    <div className="flex items-start gap-2">
+                      <Upload className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700" />
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-[13px] font-semibold text-emerald-950">
+                          {gstRequestFile.name}
+                        </p>
+                        <p className="mt-0.5 text-[11px] text-emerald-700">
+                          New file selected
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        className="rounded p-1 text-emerald-700 hover:bg-emerald-100"
+                        aria-label="Remove selected GST certificate"
+                        onClick={() => {
+                          setGstRequestFile(null);
+                          setGstRequestError(null);
+                          if (gstRequestInputRef.current) {
+                            gstRequestInputRef.current.value = "";
+                          }
+                        }}
+                      >
+                        <X className="h-4 w-4" />
+                      </button>
+                    </div>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      className="mt-1.5 h-7 border-emerald-300 px-2.5 text-[11px] font-semibold text-emerald-800 hover:bg-emerald-50"
+                      onClick={() => gstRequestInputRef.current?.click()}
+                    >
+                      Replace document
+                    </Button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    className="mt-1.5 inline-flex h-8 items-center gap-2 rounded-lg border border-dashed border-emerald-300 bg-white px-3 text-[12px] font-semibold text-emerald-800 hover:bg-emerald-50"
+                    onClick={() => gstRequestInputRef.current?.click()}
+                  >
+                    <Upload className="h-3.5 w-3.5" />
+                    Upload GST certificate
+                  </button>
+                )}
+                <input
+                  ref={gstRequestInputRef}
+                  id="gstRequestCertificate"
+                  type="file"
+                  accept=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/*"
+                  className="sr-only"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0] ?? null;
+                    setGstRequestError(null);
+                    if (!file) {
+                      setGstRequestFile(null);
+                      return;
+                    }
+                    if (!isAllowedChequeFile(file)) {
+                      setGstRequestFile(null);
+                      setGstRequestError("Use PDF, JPG, or PNG (max 5 MB).");
+                      return;
+                    }
+                    if (file.size > MAX_CHEQUE_SIZE_BYTES) {
+                      setGstRequestFile(null);
+                      setGstRequestError("File must be 5 MB or less.");
+                      return;
+                    }
+                    setGstRequestFile(file);
+                  }}
+                />
+                {gstRequestError ? (
+                  <FinanceFieldHint error>{gstRequestError}</FinanceFieldHint>
+                ) : null}
+              </FinanceFieldWrap>
+            </div>
+
+            <div className="flex flex-wrap justify-end gap-2 border-t border-slate-100 px-4 py-3">
+              <Button
+                type="button"
+                variant="outline"
+                disabled={submittingGstRequest}
+                onClick={() => {
+                  setShowGstChangeForm(false);
+                  setGstRequestError(null);
+                }}
+              >
+                Cancel
+              </Button>
+              <Button
+                type="button"
+                disabled={
+                  submittingGstRequest || gstChangeRequest?.status === "PENDING"
+                }
+                onClick={() => void handleSubmitGstChangeRequest()}
+                className="bg-amber-700 text-white hover:bg-amber-800 disabled:opacity-60"
+              >
+                {submittingGstRequest ? "Submitting..." : "Submit request"}
+              </Button>
+            </div>
           </div>
         </div>
       ) : null}
     </>
+  );
+}
+
+function HistoryCompareBlock({
+  title,
+  tone,
+  rows,
+}: {
+  title: string;
+  tone: "slate" | "teal" | "amber";
+  rows: Array<[string, string | null | undefined]>;
+}) {
+  const tones = {
+    slate: "border-slate-200 bg-slate-50/80",
+    teal: "border-teal-200 bg-teal-50/50",
+    amber: "border-amber-200 bg-amber-50/50",
+  } as const;
+  const titleTone = {
+    slate: "text-slate-600",
+    teal: "text-teal-800",
+    amber: "text-amber-800",
+  } as const;
+
+  return (
+    <div className={cn("rounded-lg border px-2.5 py-2", tones[tone])}>
+      <p
+        className={cn(
+          "mb-1.5 text-[10px] font-bold uppercase tracking-wide",
+          titleTone[tone],
+        )}
+      >
+        {title}
+      </p>
+      <dl className="space-y-1.5">
+        {rows.map(([label, value]) => (
+          <div key={label}>
+            <dt className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+              {label}
+            </dt>
+            <dd className="break-words text-[12px] font-semibold text-slate-900">
+              {value?.trim() ? value : "—"}
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </div>
   );
 }

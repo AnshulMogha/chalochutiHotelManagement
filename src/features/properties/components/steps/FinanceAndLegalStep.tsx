@@ -1,7 +1,10 @@
 import { useEffect } from "react";
 import { useSearchParams, useOutletContext } from "react-router";
 import { useFormContext } from "../../context/useFormContext";
-import { updateGstin } from "../../state/actionCreators";
+import {
+  setFinanceAndLegalInfo,
+  updateGstin,
+} from "../../state/actionCreators";
 import { Input } from "@/components/ui";
 import type { Errors, FinanceAndLegalInfo } from "../../types";
 import { propertyService } from "../../services/propertyService";
@@ -25,6 +28,8 @@ export function FinanceAndLegalStep() {
 
   const financeAndLegalData = formDataState.financeAndLegalInfo || {
     gstin: "",
+    businessName: "",
+    businessAddress: "",
   };
 
   useEffect(() => {
@@ -33,9 +38,13 @@ export function FinanceAndLegalStep() {
 
       try {
         const response = await propertyService.getFinanceAndLegal(draftId);
-        if (response.gstin) {
-          setFormDataState(updateGstin(response.gstin));
-        }
+        setFormDataState(
+          setFinanceAndLegalInfo({
+            gstin: response.gstin || "",
+            businessName: response.businessName || "",
+            businessAddress: response.businessAddress || "",
+          }),
+        );
       } catch (error) {
         // If finance data doesn't exist yet, that's okay - just don't update
         console.log("Finance data not available yet:", error);
@@ -50,6 +59,22 @@ export function FinanceAndLegalStep() {
     setFormDataState(updateGstin(value));
     if (resetFieldError && errors?.gstin) {
       resetFieldError("financeAndLegalInfo", "gstin");
+    }
+  };
+
+  const handleFieldChange = (
+    field: keyof FinanceAndLegalInfo,
+    value: string,
+  ) => {
+    if (readOnly) return;
+    setFormDataState(
+      setFinanceAndLegalInfo({
+        ...financeAndLegalData,
+        [field]: value,
+      }),
+    );
+    if (resetFieldError && errors?.[field]) {
+      resetFieldError("financeAndLegalInfo", field);
     }
   };
 
@@ -94,10 +119,60 @@ export function FinanceAndLegalStep() {
             {errors?.gstin && (
               <p className="mt-1 text-sm text-red-600">{errors.gstin}</p>
             )}
-            <p className="mt-2 text-xs text-gray-500">
-              GSTIN is a 15-character alphanumeric code. Format: 2 digits + 5
-              letters + 4 digits + 1 letter + 1 digit + Z + 1 alphanumeric
-            </p>
+          </div>
+
+          <div>
+            <label
+              htmlFor="businessName"
+              className="block text-sm font-medium text-gray-700 mb-2"
+            >
+              Business Name
+              <span className="text-red-500 ml-1">*</span>
+            </label>
+            <Input
+              id="businessName"
+              type="text"
+              placeholder="Enter legal business name"
+              value={financeAndLegalData.businessName || ""}
+              onChange={(e) =>
+                handleFieldChange("businessName", e.target.value)
+              }
+              maxLength={200}
+              className={errors?.businessName ? "border-red-500" : ""}
+              disabled={!!readOnly}
+            />
+            {errors?.businessName && (
+              <p className="mt-1 text-sm text-red-600">{errors.businessName}</p>
+            )}
+          </div>
+
+          <div>
+            <label
+              htmlFor="businessAddress"
+              className="block text-sm font-medium text-gray-700 mb-2"
+            >
+              Business Address
+              <span className="text-red-500 ml-1">*</span>
+            </label>
+            <textarea
+              id="businessAddress"
+              rows={3}
+              placeholder="Enter complete business address"
+              value={financeAndLegalData.businessAddress || ""}
+              onChange={(e) =>
+                handleFieldChange("businessAddress", e.target.value)
+              }
+              maxLength={500}
+              disabled={!!readOnly}
+              className={`w-full rounded-md border px-3 py-2 text-sm shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-gray-50 disabled:text-gray-500 ${
+                errors?.businessAddress ? "border-red-500" : "border-gray-300"
+              }`}
+            />
+            {errors?.businessAddress && (
+              <p className="mt-1 text-sm text-red-600">
+                {errors.businessAddress}
+              </p>
+            )}
           </div>
         </div>
       </div>

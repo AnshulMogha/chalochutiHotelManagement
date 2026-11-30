@@ -21,7 +21,12 @@ import type {
   VendorBeneficiaryRejectedActionPayload,
   VendorBeneficiaryRejectedActionResult,
 } from "./vendorBeneficiaryMisTypes";
-import { downloadReportExportFile } from "./reportExportService";
+import {
+  downloadReportExportFile,
+  runReportExportJob,
+  type ExportJobStatus,
+  type ReportExportFormat,
+} from "./reportExportService";
 
 function unwrapPayload<T>(response: ApiSuccessResponse<T> | T): T {
   if (
@@ -306,6 +311,31 @@ export const vendorBeneficiaryMisService = {
       transportUpserted: Number(data.transportUpserted ?? 0),
       skippedMissingBank: Number(data.skippedMissingBank ?? 0),
     };
+  },
+
+  async exportDashboard(
+    params: Omit<VendorBeneficiaryMisListParams, "page" | "size"> = {},
+    format: ReportExportFormat = "EXCEL",
+    onStatus?: (status: ExportJobStatus) => void,
+  ): Promise<void> {
+    await runReportExportJob({
+      startUrl: `${API_ENDPOINTS.REPORTS.VENDOR_BENEFICIARIES_EXPORT}${buildQuery(
+        {
+          format,
+          sort: params.sort,
+          sortDir: params.sortDir,
+          vendorType: params.vendorType ?? "ALL",
+          beneficiaryStatus: params.beneficiaryStatus,
+          internalBankVerificationStatus: params.internalBankVerificationStatus,
+          search: params.search,
+        },
+      )}`,
+      statusUrl: API_ENDPOINTS.REPORTS.VENDOR_BENEFICIARIES_EXPORT_JOB,
+      downloadUrl: API_ENDPOINTS.REPORTS.VENDOR_BENEFICIARIES_EXPORT_DOWNLOAD,
+      defaultFileName: "vendor-beneficiary-mis",
+      format,
+      onStatus,
+    });
   },
 
   async generateBatch(

@@ -62,7 +62,7 @@ export type VendorBankVerificationMisRow = {
   hasPendingChangeRequest: boolean;
 };
 
-/** View drawer — full account number / holder (finance roles). */
+/** Full-page detail — account number / holder + hotel GST identity (finance roles). */
 export type VendorBankVerificationDetail = VendorBankVerificationMisRow & {
   accountNumber: string | null;
   ledgerInternalBankVerificationStatus?: InternalBankVerificationStatus | null;
@@ -70,6 +70,10 @@ export type VendorBankVerificationDetail = VendorBankVerificationMisRow & {
   allowsInternalVerification?: boolean;
   latestChangeRequestId?: number | null;
   latestChangeRequestStatus?: VendorBankChangeRequestStatus | null;
+  gstin?: string | null;
+  pan?: string | null;
+  businessName?: string | null;
+  businessAddress?: string | null;
 };
 
 export type VendorBankChangeRequest = {

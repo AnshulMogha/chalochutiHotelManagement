@@ -336,8 +336,8 @@ export function hasRole(userRoles: string[] | undefined, role: Role): boolean {
 }
 
 /**
- * Platform finance / super-admin may view property Finance (read-only).
- * Bank approval is done on Vendor Bank Verification MIS — not via a Verify button on Finance tab.
+ * Platform finance / super-admin may open property Finance.
+ * FM / accountant are view-only on the form (approve/reject via Vendor Bank / GST MIS).
  */
 export function canVerifyHotelBank(userRoles: string[] | undefined): boolean {
   if (!userRoles?.length) return false;
@@ -587,6 +587,85 @@ export function canApproveVendorBankChange(
   if (!userRoles?.length) return false;
   return userRoles.some((role) =>
     ["SUPER_ADMIN", "FINANCE_MANAGER", "ACCOUNTANT"].includes(role),
+  );
+}
+
+/** Roles allowed to view Hotel GST Change MIS. */
+export const HOTEL_GST_CHANGE_MIS_ROLES = [
+  "SUPER_ADMIN",
+  "FINANCE",
+  "FINANCE_MANAGER",
+  "ACCOUNTANT",
+  "AUDITOR",
+] as const;
+
+export function canViewHotelGstChangeMis(
+  userRoles: string[] | undefined,
+): boolean {
+  if (!userRoles?.length) return false;
+  return userRoles.some((role) =>
+    (HOTEL_GST_CHANGE_MIS_ROLES as readonly string[]).includes(role),
+  );
+}
+
+/** Hotel extranet + finance: monthly commission / TCS & TDS reports. */
+export const HOTEL_COMMISSION_REPORT_ROLES = [
+  "HOTEL_OWNER",
+  "HOTEL_MANAGER",
+  "HOTEL_ACCOUNTANT",
+  "SUPER_ADMIN",
+  "ACCOUNTANT",
+  "FINANCE",
+  "FINANCE_MANAGER",
+  "AUDITOR",
+] as const;
+
+export function canViewHotelCommissionReports(
+  userRoles: string[] | undefined,
+): boolean {
+  if (!userRoles?.length) return false;
+  return userRoles.some((role) =>
+    (HOTEL_COMMISSION_REPORT_ROLES as readonly string[]).includes(role),
+  );
+}
+
+/** Finance-only: create/refresh draft monthly hotel commission statements. */
+export function canGenerateHotelCommissionReports(
+  userRoles: string[] | undefined,
+): boolean {
+  if (!userRoles?.length) return false;
+  return userRoles.some((role) =>
+    ["SUPER_ADMIN", "ACCOUNTANT", "FINANCE", "FINANCE_MANAGER"].includes(role),
+  );
+}
+
+/** View agent commission invoice upload/overdue dashboard (read-only for sales/auditor). */
+export const AGENT_COMMISSION_INVOICE_VIEW_ROLES = [
+  "SUPER_ADMIN",
+  "ACCOUNTANT",
+  "FINANCE",
+  "FINANCE_MANAGER",
+  "AUDITOR",
+  "SALES_MANAGER",
+  "ZONAL_MANAGER_SALES",
+] as const;
+
+export function canViewAgentCommissionInvoices(
+  userRoles: string[] | undefined,
+): boolean {
+  if (!userRoles?.length) return false;
+  return userRoles.some((role) =>
+    (AGENT_COMMISSION_INVOICE_VIEW_ROLES as readonly string[]).includes(role),
+  );
+}
+
+/** Process / reject hotel GST change requests. */
+export function canProcessHotelGstChange(
+  userRoles: string[] | undefined,
+): boolean {
+  if (!userRoles?.length) return false;
+  return userRoles.some((role) =>
+    ["SUPER_ADMIN", "FINANCE_MANAGER", "ACCOUNTANT", "FINANCE"].includes(role),
   );
 }
 

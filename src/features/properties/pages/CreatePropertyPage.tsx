@@ -405,11 +405,17 @@ function Container() {
     } catch (error: any) {
       const apiError = error as ApiFailureResponse<Record<string, string>>;
       const data = apiError?.data || {};
-      if (data.gstin) {
+      if (data.gstin || data.businessName || data.businessAddress || data.pan) {
         setErrors((prev) => ({
           ...prev,
           financeAndLegalInfo: {
-            gstin: data.gstin,
+            ...(data.gstin || data.pan
+              ? { gstin: data.gstin || data.pan }
+              : {}),
+            ...(data.businessName ? { businessName: data.businessName } : {}),
+            ...(data.businessAddress
+              ? { businessAddress: data.businessAddress }
+              : {}),
           },
         }));
         return;

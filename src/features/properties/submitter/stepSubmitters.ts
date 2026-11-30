@@ -11,6 +11,7 @@ import {
 import { propertyService } from "../services/propertyService";
 import type { AmenityPayload, PolicyRule } from "../services/api.types";
 import { toMealPlanRateNumber } from "../utils/mealPlanRateInput";
+import { extractPanFromGstin } from "@/lib/gstinPanConsistency";
 
 async function submitBasicInfo(basicInfo: BasicInfo, metaInfo: metaInfo) {
   await propertyService.submitBasicInfo(
@@ -523,9 +524,17 @@ async function submitFinanceAndLegalStep(
   financeAndLegalInfo: FinanceAndLegalInfo,
   metaInfo: metaInfo
 ) {
+  const gstin = financeAndLegalInfo.gstin.toUpperCase();
+  const pan = extractPanFromGstin(gstin);
+  if (!pan) {
+    throw new Error("Unable to extract PAN from GSTIN");
+  }
   await propertyService.submitFinanceAndLegal(
     {
-      gstin: financeAndLegalInfo.gstin.toUpperCase(),
+      gstin,
+      pan,
+      businessName: financeAndLegalInfo.businessName.trim(),
+      businessAddress: financeAndLegalInfo.businessAddress.trim(),
       draft: false,
     },
     metaInfo.hotelId

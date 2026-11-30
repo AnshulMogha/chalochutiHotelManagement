@@ -940,6 +940,7 @@ export type DocumentType =
   | "HOTEL_REGISTRATION"
   | "BANK_STATEMENT"
   | "AGREEMENT"
+  | "ADDRESS_PROOF"
   | "OTHER";
 
 export interface Document {
@@ -980,6 +981,8 @@ export interface FinanceData {
   bankBranch: string;
   /** Cancelled cheque / bank proof storage key when bank details change. */
   bankProofDocumentKey?: string;
+  /** GST certificate storage key when platform finance roles change GSTIN. */
+  gstCertificateDocumentKey?: string;
 }
 
 export type BankVerificationStatus =
@@ -2279,6 +2282,49 @@ export const adminService = {
       API_ENDPOINTS.HOTEL_ADMIN.GET_DOCUMENTS(hotelId),
     );
     return response.data;
+  },
+  /** Transport vendor KYC docs (GST / PAN / cheque / address). Uses fileUrl. */
+  getTransportVendorDocuments: async (
+    vendorId: string | number,
+  ): Promise<Document[]> => {
+    const response = await apiClient.get<
+      ApiSuccessResponse<
+        Array<{
+          id?: number;
+          documentType?: string;
+          fileUrl?: string | null;
+          verificationStatus?: string | null;
+          uploadedAt?: string | null;
+          uploadedBy?: number | null;
+        }>
+      >
+    >(API_ENDPOINTS.HOTEL_ADMIN.GET_TRANSPORT_VENDOR_DOCUMENTS(vendorId));
+    const rows = Array.isArray(response.data) ? response.data : [];
+    return rows
+      .filter((row) => row.documentType)
+      .map((row) => {
+        const docType = String(row.documentType) as DocumentType;
+        const statusRaw = String(row.verificationStatus || "PENDING").toUpperCase();
+        const status =
+          statusRaw === "APPROVED" || statusRaw === "REJECTED"
+            ? statusRaw
+            : "PENDING";
+        return {
+          id: row.id,
+          documentId: row.id,
+          docType,
+          fileUrl: row.fileUrl || undefined,
+          documentUrl: row.fileUrl || undefined,
+          fileName: docType.replaceAll("_", " "),
+          fileSize: 0,
+          contentType: "",
+          status,
+          remarks: null,
+          uploadedAt: row.uploadedAt || "",
+          verifiedAt: null,
+          uploadedBy: row.uploadedBy ?? undefined,
+        } satisfies Document;
+      });
   },
   /** Production signed URL for hotel/owner (and admin via hotel context) document view. */
   getHotelDocumentDownloadUrl: async (

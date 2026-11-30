@@ -17,6 +17,7 @@ import {
   Loader2,
   ShieldCheck,
   CheckCircle2,
+  Lock,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import {
@@ -24,10 +25,8 @@ import {
   gstinMatchesPan,
 } from "@/lib/gstinPanConsistency";
 import {
-  BANK_HOLDER_LEGAL_NAME_MISMATCH_MESSAGE,
   BANK_HOLDER_LEGAL_NAME_MISSING_MESSAGE,
   hasVerifiedLegalName,
-  legalNamesMatch,
 } from "@/lib/legalNameMatch";
 
 const TITLE_OPTIONS = [
@@ -315,7 +314,7 @@ export default function CreateAgentPage() {
         setState(item.state);
         setPinCode(item.pinCode);
         setPinCodeError(null);
-        setAccountHolderName(item.accountHolderName);
+        setAccountHolderName(item.agencyName || item.accountHolderName);
         setAccountHolderNameError(null);
         setAccountNumber(item.accountNumber);
         setAccountNumberError(null);
@@ -337,7 +336,7 @@ export default function CreateAgentPage() {
           city: item.city,
           state: item.state,
           pinCode: item.pinCode,
-          accountHolderName: item.accountHolderName,
+          accountHolderName: item.agencyName || item.accountHolderName,
           accountNumber: item.accountNumber,
           ifscCode: item.ifscCode,
           bankName: item.bankName,
@@ -455,22 +454,6 @@ export default function CreateAgentPage() {
       showToast(`City cannot exceed ${MAX_CITY_LENGTH} characters.`, "error");
       return;
     }
-    if (accountHolderName.trim().length > MAX_ACCOUNT_HOLDER_NAME_LENGTH) {
-      showToast(
-        `Account holder name cannot exceed ${MAX_ACCOUNT_HOLDER_NAME_LENGTH} characters.`,
-        "error",
-      );
-      return;
-    }
-    const trimmedAccountHolderName = accountHolderName.trim();
-    if (!NAME_REGEX.test(trimmedAccountHolderName)) {
-      const message =
-        "Account holder name can contain only letters and spaces.";
-      setAccountHolderNameError(message);
-      showToast(message, "error");
-      return;
-    }
-    setAccountHolderNameError(null);
     if (bankName.trim().length > MAX_BANK_NAME_LENGTH) {
       showToast(`Bank name cannot exceed ${MAX_BANK_NAME_LENGTH} characters.`, "error");
       return;
@@ -516,11 +499,9 @@ export default function CreateAgentPage() {
       showToast(message, "error");
       return;
     }
-    if (!legalNamesMatch(trimmedAgencyName, trimmedAccountHolderName)) {
-      setAccountHolderNameError(BANK_HOLDER_LEGAL_NAME_MISMATCH_MESSAGE);
-      showToast(BANK_HOLDER_LEGAL_NAME_MISMATCH_MESSAGE, "error");
-      return;
-    }
+    // Holder is always verified agency legal name — never trust a client override.
+    const trimmedAccountHolderName = trimmedAgencyName;
+    setAccountHolderName(trimmedAccountHolderName);
     setAccountHolderNameError(null);
     const normalizedPinCode = pinCode.trim();
     if (!/^\d{6}$/.test(normalizedPinCode)) {
@@ -722,8 +703,11 @@ export default function CreateAgentPage() {
                       required
                       value={agencyName}
                       onChange={(e) => {
-                        setAgencyName(e.target.value);
+                        const next = e.target.value;
+                        setAgencyName(next);
+                        setAccountHolderName(next);
                         if (agencyNameError) setAgencyNameError(null);
+                        if (accountHolderNameError) setAccountHolderNameError(null);
                       }}
                       maxLength={MAX_AGENCY_NAME_LENGTH}
                       className={cn(
@@ -989,24 +973,28 @@ export default function CreateAgentPage() {
                       Account holder name
                       <span className="ml-1 text-red-500">*</span>
                     </Label>
-                    <Input
-                      id="accountHolderName"
-                      required
-                      value={accountHolderName}
-                      onChange={(e) => {
-                        setAccountHolderName(e.target.value);
-                        if (accountHolderNameError) setAccountHolderNameError(null);
-                      }}
-                      maxLength={MAX_ACCOUNT_HOLDER_NAME_LENGTH}
-                      className={cn(
-                        "mt-1",
-                        (accountHolderNameError ||
-                          (!!accountHolderName.trim() &&
-                            hasVerifiedLegalName(agencyName) &&
-                            !legalNamesMatch(agencyName, accountHolderName))) &&
-                          "border-rose-400 focus-visible:ring-rose-500",
-                      )}
-                    />
+                    <div className="relative mt-1">
+                      <Input
+                        id="accountHolderName"
+                        required
+                        value={
+                          hasVerifiedLegalName(agencyName) ? agencyName : accountHolderName
+                        }
+                        readOnly
+                        disabled
+                        aria-readonly="true"
+                        maxLength={MAX_ACCOUNT_HOLDER_NAME_LENGTH}
+                        className={cn(
+                          "bg-slate-50 pr-9 text-slate-700",
+                          (accountHolderNameError || !hasVerifiedLegalName(agencyName)) &&
+                            "border-rose-400 focus-visible:ring-rose-500",
+                        )}
+                      />
+                      <Lock
+                        className="pointer-events-none absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400"
+                        aria-hidden
+                      />
+                    </div>
                     {accountHolderNameError ? (
                       <p className="mt-1 text-xs font-medium text-rose-600">
                         {accountHolderNameError}
@@ -1015,19 +1003,11 @@ export default function CreateAgentPage() {
                       <p className="mt-1 text-xs font-medium text-rose-600">
                         {BANK_HOLDER_LEGAL_NAME_MISSING_MESSAGE}
                       </p>
-                    ) : accountHolderName.trim() &&
-                      legalNamesMatch(agencyName, accountHolderName) ? (
-                      <p className="mt-1 flex items-center gap-1.5 text-xs font-medium text-emerald-700">
-                        <CheckCircle2 className="h-3.5 w-3.5" aria-hidden />
-                        Matches verified legal name
-                      </p>
-                    ) : accountHolderName.trim() ? (
-                      <p className="mt-1 text-xs font-medium text-rose-600">
-                        {BANK_HOLDER_LEGAL_NAME_MISMATCH_MESSAGE}
-                      </p>
                     ) : (
-                      <p className="mt-1 text-xs text-gray-500">
-                        Must match agency legal name (spacing/case differences are OK)
+                      <p className="mt-1 flex items-start gap-1.5 text-xs font-medium text-slate-600">
+                        <Lock className="mt-px h-3 w-3 shrink-0" aria-hidden />
+                        Automatically populated from verified agency legal name. Editing is not
+                        allowed.
                       </p>
                     )}
                   </div>
