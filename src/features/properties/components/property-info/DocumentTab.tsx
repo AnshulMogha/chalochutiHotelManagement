@@ -392,7 +392,7 @@ export function DocumentTab({ hotelId }: DocumentTabProps) {
                     File
                     <span className="text-red-500 ml-1">*</span>
                   </label>
-                  <div className="flex items-center gap-4">
+                  <div className="flex min-w-0 items-center gap-4">
                     <input
                       ref={fileInputRef}
                       type="file"
@@ -403,16 +403,17 @@ export function DocumentTab({ hotelId }: DocumentTabProps) {
                     />
                     <label
                       htmlFor="file-upload"
-                    className="flex flex-1 cursor-pointer items-center justify-center gap-2 rounded-lg border border-dashed border-[#2f3d95]/30 bg-[#eef2ff]/30 px-4 py-3 transition-colors hover:bg-[#eef2ff]/60"
+                      title={selectedFile?.name}
+                      className="flex min-w-0 flex-1 cursor-pointer items-center justify-center gap-2 overflow-hidden rounded-lg border border-dashed border-[#2f3d95]/30 bg-[#eef2ff]/30 px-4 py-3 transition-colors hover:bg-[#eef2ff]/60"
                     >
-                      <Upload className="w-4 h-4 text-gray-400" />
-                      <span className="text-sm text-gray-600">
+                      <Upload className="h-4 w-4 shrink-0 text-gray-400" />
+                      <span className="min-w-0 truncate text-sm text-gray-600">
                         {selectedFile ? selectedFile.name : "Choose file"}
                       </span>
                     </label>
                   </div>
                   {selectedFile && (
-                    <p className="mt-2 text-xs text-gray-500">
+                    <p className="mt-2 truncate text-xs text-gray-500" title={selectedFile.name}>
                       Selected: {selectedFile.name} ({(selectedFile.size / 1024).toFixed(2)} KB)
                     </p>
                   )}

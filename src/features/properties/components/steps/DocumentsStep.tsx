@@ -516,8 +516,8 @@ export function DocumentsStep() {
                   dragActive ? "border-blue-400 bg-blue-50/50" : "border-gray-200 bg-gray-50/50 hover:border-gray-300 hover:bg-gray-50"
                 )}
               >
-                <div className="p-6 grid grid-cols-1 sm:grid-cols-[1fr_1fr_auto] gap-x-4 gap-y-4 sm:gap-y-3">
-                  <div className="grid grid-rows-[auto_minmax(40px,1fr)] gap-1.5">
+                <div className="p-6 grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)_auto] gap-x-4 gap-y-4 sm:gap-y-3">
+                  <div className="grid min-w-0 grid-rows-[auto_minmax(40px,1fr)] gap-1.5">
                     <label className="text-sm font-medium text-gray-700">
                       Document type <span className="text-red-500">*</span>
                     </label>
@@ -527,7 +527,7 @@ export function DocumentsStep() {
                         setSelectedDocType(e.target.value as OnboardingDocumentType)
                       }
                       disabled={uploadDocTypeOptions.length === 0 || !!editingDocument}
-                      className="w-full rounded-md border border-gray-300 bg-white px-3 py-2.5 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                      className="w-full min-w-0 rounded-md border border-gray-300 bg-white px-3 py-2.5 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
                     >
                       <option value="">
                         {uploadDocTypeOptions.length === 0
@@ -541,7 +541,7 @@ export function DocumentsStep() {
                       ))}
                     </select>
                   </div>
-                  <div className="grid grid-rows-[auto_minmax(40px,1fr)] gap-1.5">
+                  <div className="grid min-w-0 grid-rows-[auto_minmax(40px,1fr)] gap-1.5">
                     <label className="text-sm font-medium text-gray-700">
                       File <span className="text-red-500">*</span>
                     </label>
@@ -555,8 +555,9 @@ export function DocumentsStep() {
                     />
                     <label
                       htmlFor="doc-file-upload"
+                      title={selectedFile?.name}
                       className={cn(
-                        "flex min-h-[40px] cursor-pointer items-center gap-3 rounded-lg border bg-white px-4 py-2.5 transition-colors",
+                        "flex min-h-[40px] w-full min-w-0 max-w-full cursor-pointer items-center gap-3 overflow-hidden rounded-lg border bg-white px-4 py-2.5 transition-colors",
                         selectedFile
                           ? "border-blue-200 bg-blue-50/30 text-blue-800"
                           : "border-gray-300 hover:border-gray-400 hover:bg-gray-50"
@@ -565,7 +566,7 @@ export function DocumentsStep() {
                       <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-gray-100">
                         <FileText className="h-4 w-4 text-gray-500" />
                       </div>
-                      <div className="min-w-0 flex-1">
+                      <div className="min-w-0 flex-1 overflow-hidden">
                         <span className="block truncate text-sm font-medium text-gray-900">
                           {selectedFile
                             ? selectedFile.name
@@ -574,7 +575,7 @@ export function DocumentsStep() {
                               : "Choose file or drag here"}
                         </span>
                         {selectedFile && (
-                          <span className="text-xs text-gray-500">
+                          <span className="block truncate text-xs text-gray-500">
                             {formatFileSize(selectedFile.size)}
                           </span>
                         )}
@@ -582,7 +583,7 @@ export function DocumentsStep() {
                       <Upload className="h-4 w-4 shrink-0 text-gray-400" />
                     </label>
                   </div>
-                  <div className="grid grid-rows-[auto_minmax(40px,1fr)] gap-1.5 sm:flex sm:flex-col sm:justify-center">
+                  <div className="grid shrink-0 grid-rows-[auto_minmax(40px,1fr)] gap-1.5 sm:flex sm:flex-col sm:justify-center">
                     <span className="hidden text-sm font-medium text-gray-700 sm:block sm:invisible">
                       Action
                     </span>
@@ -591,16 +592,16 @@ export function DocumentsStep() {
                       variant="primary"
                       onClick={() => handleUpload(true)}
                       disabled={uploading || !selectedFile || !selectedDocType}
-                      className="h-[40px] shrink-0 gap-2 px-4"
+                      className="h-[40px] w-full shrink-0 gap-2 whitespace-nowrap px-4 sm:w-auto"
                     >
                       {uploading ? (
                         <>
-                          <Loader2 className="h-4 w-4 animate-spin" />
+                          <Loader2 className="h-4 w-4 shrink-0 animate-spin" />
                           {editingDocument ? "Updating…" : "Uploading…"}
                         </>
                       ) : (
                         <>
-                          <Upload className="h-4 w-4" />
+                          <Upload className="h-4 w-4 shrink-0" />
                           {editingDocument ? "Update document" : "Save as draft"}
                         </>
                       )}

@@ -1,4 +1,14 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject,
+} from "react";
+import { createPortal } from "react-dom";
 import { Link, useSearchParams } from "react-router";
 import { ROUTES } from "@/constants";
 import {
@@ -1373,10 +1383,10 @@ export default function ReviewMisPage() {
           <button
             type="button"
             aria-label="Close dialog"
-            className="fixed inset-0 z-40 bg-slate-900/40"
+            className="fixed inset-0 z-[200] bg-slate-900/40"
             onClick={closeOwnerDialog}
           />
-          <div className="fixed left-1/2 top-1/2 z-50 w-[min(92vw,28rem)] -translate-x-1/2 -translate-y-1/2 rounded-2xl border border-slate-200 bg-white p-5 shadow-xl">
+          <div className="fixed left-1/2 top-1/2 z-[210] w-[min(92vw,28rem)] -translate-x-1/2 -translate-y-1/2 rounded-2xl border border-slate-200 bg-white p-5 shadow-xl">
             <div className="mb-1 flex items-center gap-2">
               <div
                 className={cn(
@@ -1481,6 +1491,65 @@ export default function ReviewMisPage() {
   );
 }
 
+/** Popover rendered in a portal so DataGrid overflow does not clip it. */
+function AnchoredPortalPopover({
+  open,
+  anchorRef,
+  panelRef,
+  widthClass,
+  children,
+}: {
+  open: boolean;
+  anchorRef: RefObject<HTMLElement | null>;
+  panelRef: RefObject<HTMLDivElement | null>;
+  widthClass: string;
+  children: ReactNode;
+}) {
+  const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
+
+  useLayoutEffect(() => {
+    if (!open) {
+      setPos(null);
+      return;
+    }
+    const update = () => {
+      const anchor = anchorRef.current;
+      if (!anchor) return;
+      const rect = anchor.getBoundingClientRect();
+      const panelWidth = Math.min(288, window.innerWidth - 16);
+      const left = Math.max(
+        8,
+        Math.min(rect.left, window.innerWidth - panelWidth - 8),
+      );
+      const top = Math.min(rect.bottom + 6, window.innerHeight - 12);
+      setPos({ top, left });
+    };
+    update();
+    window.addEventListener("resize", update);
+    window.addEventListener("scroll", update, true);
+    return () => {
+      window.removeEventListener("resize", update);
+      window.removeEventListener("scroll", update, true);
+    };
+  }, [open, anchorRef]);
+
+  if (!open || !pos || typeof document === "undefined") return null;
+
+  return createPortal(
+    <div
+      ref={panelRef}
+      style={{ top: pos.top, left: pos.left }}
+      className={cn(
+        "fixed z-[200] rounded-xl border bg-white shadow-xl",
+        widthClass,
+      )}
+    >
+      {children}
+    </div>,
+    document.body,
+  );
+}
+
 function MisReviewCell({
   row,
   onOpenMedia,
@@ -1490,19 +1559,23 @@ function MisReviewCell({
 }) {
   const [replyOpen, setReplyOpen] = useState(false);
   const [mediaOpen, setMediaOpen] = useState(false);
-  const replyRef = useRef<HTMLDivElement>(null);
-  const mediaRef = useRef<HTMLDivElement>(null);
+  const replyAnchorRef = useRef<HTMLButtonElement>(null);
+  const mediaAnchorRef = useRef<HTMLButtonElement>(null);
+  const replyPanelRef = useRef<HTMLDivElement>(null);
+  const mediaPanelRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!replyOpen && !mediaOpen) return;
     const onPointerDown = (event: MouseEvent) => {
       const target = event.target as Node;
-      if (replyOpen && replyRef.current && !replyRef.current.contains(target)) {
-        setReplyOpen(false);
-      }
-      if (mediaOpen && mediaRef.current && !mediaRef.current.contains(target)) {
-        setMediaOpen(false);
-      }
+      const inReply =
+        replyAnchorRef.current?.contains(target) ||
+        replyPanelRef.current?.contains(target);
+      const inMedia =
+        mediaAnchorRef.current?.contains(target) ||
+        mediaPanelRef.current?.contains(target);
+      if (replyOpen && !inReply) setReplyOpen(false);
+      if (mediaOpen && !inMedia) setMediaOpen(false);
     };
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
@@ -1544,107 +1617,115 @@ function MisReviewCell({
 
   return (
     <div className="min-w-0">
-{row.title ? (
-  <p className="line-clamp-1 font-medium text-slate-900">{row.title}</p>
-) : null}
-<p
-  className={cn(
-    "line-clamp-2 text-slate-600",
-    row.title ? "mt-0.5" : "",
-  )}
->
-  {row.reviewText || "—"}
-</p>
-<div className="mt-1.5 flex flex-wrap gap-1.5">
-  {row.media.length > 0 ? (
-    <div ref={mediaRef} className="relative">
-      <button
-        type="button"
-        onClick={(e) => {
-          e.stopPropagation();
-          openFirstMedia();
-        }}
-        className="rounded-md bg-violet-50 px-1.5 py-0.5 text-[10px] font-semibold text-violet-700 ring-1 ring-violet-200 transition hover:bg-violet-100"
+      {row.title ? (
+        <p className="line-clamp-1 font-medium text-slate-900">{row.title}</p>
+      ) : null}
+      <p
+        className={cn(
+          "line-clamp-2 text-slate-600",
+          row.title ? "mt-0.5" : "",
+        )}
       >
-        {row.media.length} media
-      </button>
-      {mediaOpen ? (
-        <div className="absolute left-0 top-full z-30 mt-1.5 w-56 rounded-xl border border-slate-200 bg-white p-2 shadow-lg">
-          <p className="mb-1.5 px-1 text-[10px] font-semibold uppercase tracking-[0.04em] text-slate-500">
-            Media
-          </p>
-          <div className="grid grid-cols-2 gap-1.5">
-            {sortedMedia.map((media, index) => {
-              const label =
-                media.fileName || media.storageKey || "Image";
-              const href = resolveReviewMediaUrl(media);
-              if (!href) {
-                return (
-                  <div
-                    key={`${media.storageKey || label}-${index}`}
-                    className="rounded-lg border border-slate-100 bg-slate-50 px-2 py-3 text-center text-[10px] text-slate-400"
-                  >
-                    {label}
-                  </div>
-                );
-              }
-              return (
-                <button
-                  key={`${media.storageKey || label}-${index}`}
-                  type="button"
-                  onClick={() => {
-                    setMediaOpen(false);
-                    onOpenMedia({ url: href, label });
-                  }}
-                  className="overflow-hidden rounded-lg border border-slate-200 transition hover:border-[#2f3d95]/40"
-                >
-                  <img
-                    src={href}
-                    alt={label}
-                    className="aspect-video w-full object-cover"
-                    loading="lazy"
-                  />
-                </button>
-              );
-            })}
+        {row.reviewText || "—"}
+      </p>
+      <div className="mt-1.5 flex flex-wrap gap-1.5">
+        {row.media.length > 0 ? (
+          <div className="relative">
+            <button
+              ref={mediaAnchorRef}
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                openFirstMedia();
+              }}
+              className="rounded-md bg-violet-50 px-1.5 py-0.5 text-[10px] font-semibold text-violet-700 ring-1 ring-violet-200 transition hover:bg-violet-100"
+            >
+              {row.media.length} media
+            </button>
+            <AnchoredPortalPopover
+              open={mediaOpen}
+              anchorRef={mediaAnchorRef}
+              panelRef={mediaPanelRef}
+              widthClass="w-56 border-slate-200 p-2"
+            >
+              <p className="mb-1.5 px-1 text-[10px] font-semibold uppercase tracking-[0.04em] text-slate-500">
+                Media
+              </p>
+              <div className="grid grid-cols-2 gap-1.5">
+                {sortedMedia.map((media, index) => {
+                  const label =
+                    media.fileName || media.storageKey || "Image";
+                  const href = resolveReviewMediaUrl(media);
+                  if (!href) {
+                    return (
+                      <div
+                        key={`${media.storageKey || label}-${index}`}
+                        className="rounded-lg border border-slate-100 bg-slate-50 px-2 py-3 text-center text-[10px] text-slate-400"
+                      >
+                        {label}
+                      </div>
+                    );
+                  }
+                  return (
+                    <button
+                      key={`${media.storageKey || label}-${index}`}
+                      type="button"
+                      onClick={() => {
+                        setMediaOpen(false);
+                        onOpenMedia({ url: href, label });
+                      }}
+                      className="overflow-hidden rounded-lg border border-slate-200 transition hover:border-[#2f3d95]/40"
+                    >
+                      <img
+                        src={href}
+                        alt={label}
+                        className="aspect-video w-full object-cover"
+                        loading="lazy"
+                      />
+                    </button>
+                  );
+                })}
+              </div>
+            </AnchoredPortalPopover>
           </div>
-        </div>
-      ) : null}
-    </div>
-  ) : null}
-  {row.reply?.replyText ? (
-    <div ref={replyRef} className="relative">
-      <button
-        type="button"
-        onClick={(e) => {
-          e.stopPropagation();
-          setMediaOpen(false);
-          setReplyOpen((prev) => !prev);
-        }}
-        className="inline-flex items-center gap-1 rounded-md bg-sky-50 px-1.5 py-0.5 text-[10px] font-medium text-sky-700 transition hover:bg-sky-100"
-      >
-        <MessageSquare className="h-3 w-3" />
-        Reply
-      </button>
-      {replyOpen ? (
-        <div className="absolute left-0 top-full z-30 mt-1.5 w-72 max-w-[min(18rem,70vw)] rounded-xl border border-sky-100 bg-white p-3 shadow-lg">
-          <p className="text-[10px] font-semibold uppercase tracking-[0.04em] text-sky-800">
-            Hotel reply
-          </p>
-          <p className="mt-1.5 whitespace-pre-wrap text-sm leading-relaxed text-slate-800">
-            {row.reply.replyText}
-          </p>
-          <p className="mt-2 text-[11px] text-slate-500">
-            {row.reply.repliedByName || "—"}
-            {row.reply.repliedAt
-              ? ` · ${formatReportDateTime(row.reply.repliedAt)}`
-              : ""}
-          </p>
-        </div>
-      ) : null}
-    </div>
-  ) : null}
-</div>
+        ) : null}
+        {row.reply?.replyText ? (
+          <div className="relative">
+            <button
+              ref={replyAnchorRef}
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                setMediaOpen(false);
+                setReplyOpen((prev) => !prev);
+              }}
+              className="inline-flex items-center gap-1 rounded-md bg-sky-50 px-1.5 py-0.5 text-[10px] font-medium text-sky-700 transition hover:bg-sky-100"
+            >
+              <MessageSquare className="h-3 w-3" />
+              Reply
+            </button>
+            <AnchoredPortalPopover
+              open={replyOpen}
+              anchorRef={replyAnchorRef}
+              panelRef={replyPanelRef}
+              widthClass="w-72 max-w-[min(18rem,calc(100vw-1rem))] border-sky-100 p-3"
+            >
+              <p className="text-[10px] font-semibold uppercase tracking-[0.04em] text-sky-800">
+                Hotel reply
+              </p>
+              <p className="mt-1.5 whitespace-pre-wrap text-sm leading-relaxed text-slate-800">
+                {row.reply.replyText}
+              </p>
+              <p className="mt-2 text-[11px] text-slate-500">
+                {row.reply.repliedByName || "—"}
+                {row.reply.repliedAt
+                  ? ` · ${formatReportDateTime(row.reply.repliedAt)}`
+                  : ""}
+              </p>
+            </AnchoredPortalPopover>
+          </div>
+        ) : null}
+      </div>
     </div>
   );
 }
