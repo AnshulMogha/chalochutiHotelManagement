@@ -326,30 +326,16 @@ function productTypeKind(
   return null;
 }
 
-function hotelBookingUrl(row: SettlementBookingRow): string | null {
-  const params = new URLSearchParams();
-  const hotel = String(row.hotelId ?? "").trim();
-  if (hotel) params.set("hotelId", hotel);
-
-  const numericId =
-    row.bookingId != null && row.bookingId !== ""
-      ? String(row.bookingId).trim()
-      : "";
-  if (/^\d+$/.test(numericId)) {
-    const query = params.toString();
-    return `${ROUTES.BOOKINGS.DETAIL(numericId)}${query ? `?${query}` : ""}`;
-  }
-
-  const ref = String(row.bookingRef ?? "").trim();
-  if (ref) {
-    params.set("bookingId", ref);
-    return `${ROUTES.BOOKINGS.LIST}?${params.toString()}`;
-  }
-
-  if (!numericId) return null;
-  params.set("bookingId", numericId);
-  return `${ROUTES.BOOKINGS.LIST}?${params.toString()}`;
-}
+/** Date presets Hotel Booking Financial MIS understands as uiDatePreset. */
+const HOTEL_MIS_DATE_PRESETS = new Set<string>([
+  "TODAY",
+  "YESTERDAY",
+  "LAST_7_DAYS",
+  "LAST_30_DAYS",
+  "THIS_MONTH",
+  "LAST_MONTH",
+  "CUSTOM",
+]);
 
 const PACKAGE_MIS_DATE_PRESETS = new Set<string>([
   "TODAY",
@@ -360,6 +346,74 @@ const PACKAGE_MIS_DATE_PRESETS = new Set<string>([
   "LAST_MONTH",
   "CUSTOM",
 ]);
+
+function appendSettlementFilterParams(
+  params: URLSearchParams,
+  filter: BookingFilter,
+  dateRange: { fromDate?: string | null; toDate?: string | null } | undefined,
+  supportedPresets: Set<string>,
+) {
+  const preset = filter.datePreset;
+  if (preset) params.set("datePreset", preset);
+  const fromDate =
+    preset === "CUSTOM" ? filter.fromDate : dateRange?.fromDate || "";
+  const toDate = preset === "CUSTOM" ? filter.toDate : dateRange?.toDate || "";
+  if (
+    preset === "CUSTOM" ||
+    (preset && !supportedPresets.has(preset))
+  ) {
+    if (fromDate) params.set("fromDate", fromDate);
+    if (toDate) params.set("toDate", toDate);
+  }
+
+  if (filter.bookingStatus.trim()) {
+    params.set("bookingStatus", filter.bookingStatus.trim());
+  }
+  if (filter.paymentStatus.trim()) {
+    params.set("paymentStatus", filter.paymentStatus.trim());
+  }
+  const businessType = filter.businessType.trim().toUpperCase();
+  if (businessType === "B2B" || businessType === "B2C") {
+    params.set("bookingSource", businessType);
+  }
+  if (filter.agencyId.trim()) params.set("agencyId", filter.agencyId.trim());
+  if (filter.search.trim()) params.set("search", filter.search.trim());
+  if (filter.channel.trim()) params.set("channel", filter.channel.trim());
+  if (filter.settlementStatus.trim()) {
+    params.set("settlementStatus", filter.settlementStatus.trim());
+  }
+  if (filter.customerPaymentStatus.trim()) {
+    params.set("customerPaymentStatus", filter.customerPaymentStatus.trim());
+  }
+  if (filter.supplierPaymentStatus.trim()) {
+    params.set("supplierPaymentStatus", filter.supplierPaymentStatus.trim());
+  }
+  if (filter.supplierId.trim()) {
+    params.set("supplierId", filter.supplierId.trim());
+  }
+}
+
+function hotelFinancialMisUrl(
+  row: SettlementBookingRow,
+  filter: BookingFilter,
+  dateRange?: { fromDate?: string | null; toDate?: string | null },
+): string | null {
+  const params = new URLSearchParams();
+  const hotel =
+    filter.hotelId.trim() || String(row.hotelId ?? "").trim();
+  const ref = String(row.bookingRef ?? "").trim();
+  const id = row.bookingId != null ? String(row.bookingId).trim() : "";
+  if (!hotel && !ref && !id) return null;
+
+  if (hotel) params.set("hotelId", hotel);
+  if (ref) params.set("bookingRef", ref);
+  if (id) params.set("bookingId", id);
+  else if (ref) params.set("bookingId", ref);
+
+  appendSettlementFilterParams(params, filter, dateRange, HOTEL_MIS_DATE_PRESETS);
+
+  return `${ROUTES.REPORTS.HOTEL_BOOKING_FINANCIAL_MIS}?${params.toString()}`;
+}
 
 function packageFinancialMisUrl(
   row: SettlementBookingRow,
@@ -374,33 +428,16 @@ function packageFinancialMisUrl(
   if (id) params.set("bookingId", id);
   else if (ref) params.set("bookingId", ref);
 
-  const preset = filter.datePreset;
-  if (preset) params.set("datePreset", preset);
-  const fromDate =
-    preset === "CUSTOM" ? filter.fromDate : dateRange?.fromDate || "";
-  const toDate = preset === "CUSTOM" ? filter.toDate : dateRange?.toDate || "";
-  if (
-    preset === "CUSTOM" ||
-    (preset && !PACKAGE_MIS_DATE_PRESETS.has(preset))
-  ) {
-    if (fromDate) params.set("fromDate", fromDate);
-    if (toDate) params.set("toDate", toDate);
-  }
+  appendSettlementFilterParams(
+    params,
+    filter,
+    dateRange,
+    PACKAGE_MIS_DATE_PRESETS,
+  );
 
   const packageId =
     filter.packageId.trim() || String(row.packageId ?? "").trim();
   if (packageId) params.set("packageId", packageId);
-  if (filter.bookingStatus.trim()) {
-    params.set("bookingStatus", filter.bookingStatus.trim());
-  }
-  if (filter.paymentStatus.trim()) {
-    params.set("paymentStatus", filter.paymentStatus.trim());
-  }
-  const businessType = filter.businessType.trim().toUpperCase();
-  if (businessType === "B2B" || businessType === "B2C") {
-    params.set("bookingSource", businessType);
-  }
-  if (filter.agencyId.trim()) params.set("agencyId", filter.agencyId.trim());
 
   return `${ROUTES.ADMIN.PACKAGE_BOOKING_FINANCIAL_MIS}?${params.toString()}`;
 }
@@ -416,7 +453,8 @@ function BookingRefCell({
 }) {
   const kind = productTypeKind(row.productType);
   const refLabel = row.bookingRef || "—";
-  const hotelHref = kind === "HOTEL" ? hotelBookingUrl(row) : null;
+  const hotelHref =
+    kind === "HOTEL" ? hotelFinancialMisUrl(row, filter, dateRange) : null;
   const packageHref =
     kind === "PACKAGE" ? packageFinancialMisUrl(row, filter, dateRange) : null;
   const linkClass = "font-semibold text-[#2f3d95] hover:underline";

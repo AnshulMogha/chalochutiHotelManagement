@@ -596,13 +596,25 @@ export default function SalesManagerAgentsReportPage() {
           <p className="font-semibold">{params.row.bookings.total} bookings</p>
           <div className="mt-1 flex flex-wrap items-center gap-2">
             <Link
-              to={agentHotelMisUrl(String(params.row.agentId))}
+              to={agentHotelMisUrl(String(params.row.agentId), {
+                datePreset,
+                fromDate,
+                toDate,
+                dateAxis,
+                dateRange: report?.dateRange,
+              })}
               className="inline-flex items-center gap-1 rounded-md border border-blue-200 bg-blue-50 px-2 py-0.5 text-xs font-semibold text-blue-700 hover:bg-blue-100"
             >
               Hotel {params.row.bookings.hotel}
             </Link>
             <a
-              href={`${ROUTES.ADMIN.PACKAGE_BOOKING_FINANCIAL_MIS}?agencyId=${params.row.agentId}`}
+              href={agentPackageMisUrl(String(params.row.agentId), {
+                datePreset,
+                fromDate,
+                toDate,
+                dateAxis,
+                dateRange: report?.dateRange,
+              })}
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex items-center gap-1 rounded-md border border-purple-200 bg-purple-50 px-2 py-0.5 text-xs font-semibold text-purple-700 hover:bg-purple-100"
@@ -1216,8 +1228,79 @@ function FilterField({
   );
 }
 
-function agentHotelMisUrl(agentId: string): string {
+type AgentMisLinkFilters = {
+  datePreset: SalesManagerDatePreset;
+  fromDate: string;
+  toDate: string;
+  dateAxis: SalesManagerDateAxis;
+  dateRange?: { fromDate?: string | null; toDate?: string | null } | null;
+};
+
+/** Presets Hotel Booking Financial MIS can apply directly as uiDatePreset. */
+const HOTEL_MIS_DATE_PRESETS = new Set<string>([
+  "TODAY",
+  "YESTERDAY",
+  "LAST_7_DAYS",
+  "LAST_30_DAYS",
+  "THIS_MONTH",
+  "LAST_MONTH",
+  "CUSTOM",
+]);
+
+/** Presets Package Financial MIS typically accepts without needing resolved dates. */
+const PACKAGE_MIS_DATE_PRESETS = new Set<string>([
+  "TODAY",
+  "YESTERDAY",
+  "THIS_WEEK",
+  "LAST_7_DAYS",
+  "THIS_MONTH",
+  "LAST_MONTH",
+  "CUSTOM",
+]);
+
+function appendAgentMisFilterParams(
+  params: URLSearchParams,
+  filters: AgentMisLinkFilters,
+  supportedPresets: Set<string>,
+) {
+  const preset = filters.datePreset;
+  if (preset) params.set("datePreset", preset);
+
+  const fromDate =
+    preset === "CUSTOM"
+      ? filters.fromDate
+      : filters.dateRange?.fromDate || "";
+  const toDate =
+    preset === "CUSTOM" ? filters.toDate : filters.dateRange?.toDate || "";
+
+  // Pass concrete dates for CUSTOM or presets the destination does not know.
+  if (preset === "CUSTOM" || (preset && !supportedPresets.has(preset))) {
+    if (fromDate) params.set("fromDate", fromDate);
+    if (toDate) params.set("toDate", toDate);
+  }
+
+  if (filters.dateAxis === "BOOKING") {
+    params.set("dateAxis", "BOOKING_DATE");
+  } else if (filters.dateAxis === "TRAVEL") {
+    params.set("dateAxis", "CHECK_IN");
+  }
+}
+
+function agentHotelMisUrl(
+  agentId: string,
+  filters: AgentMisLinkFilters,
+): string {
   const params = new URLSearchParams({ agencyId: String(agentId) });
+  appendAgentMisFilterParams(params, filters, HOTEL_MIS_DATE_PRESETS);
   appendReturnToQuery(params, ROUTES.REPORTS.SALES_MANAGER_AGENTS);
   return `${ROUTES.REPORTS.HOTEL_BOOKING_FINANCIAL_MIS}?${params.toString()}`;
+}
+
+function agentPackageMisUrl(
+  agentId: string,
+  filters: AgentMisLinkFilters,
+): string {
+  const params = new URLSearchParams({ agencyId: String(agentId) });
+  appendAgentMisFilterParams(params, filters, PACKAGE_MIS_DATE_PRESETS);
+  return `${ROUTES.ADMIN.PACKAGE_BOOKING_FINANCIAL_MIS}?${params.toString()}`;
 }

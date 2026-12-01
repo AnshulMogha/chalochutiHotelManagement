@@ -472,6 +472,15 @@ export function PropertyMediaTab({
   };
 
   const handleSetCover = async (imageId: number) => {
+    const media = hotelMedia.find((item) => item.imageId === imageId);
+    if (
+      media &&
+      (isVideoMediaUrl(media.imageUrl) || isVideoMediaUrl(media.thumbnailUrl))
+    ) {
+      showToast("Only images can be set as cover", "error");
+      return;
+    }
+
     try {
       setIsProcessing(true);
       // PUT /hotel/{hotelId}/media/{imageId}/cover
@@ -745,7 +754,12 @@ export function PropertyMediaTab({
                             <MediaItem
                               item={item}
                               onDetach={() => handleDetach(item.imageId)}
-                              onSetCover={() => handleSetCover(item.imageId)}
+                              onSetCover={
+                                isVideoMediaUrl(item.imageUrl) ||
+                                isVideoMediaUrl(item.thumbnailUrl)
+                                  ? undefined
+                                  : () => handleSetCover(item.imageId)
+                              }
                               onAssignTag={() => {
                                 setSelectedImageIds(new Set());
                                 setSelectedMedia(item);
@@ -1231,7 +1245,7 @@ function MediaItem({
         {showActions ? (
           <>
             <div className="pointer-events-none absolute inset-0 flex items-center justify-center gap-2 bg-black/0 opacity-0 transition-all group-hover:bg-black/50 group-hover:opacity-100">
-              {onSetCover && !item.cover ? (
+              {onSetCover && !item.cover && !isVideo ? (
                 <button
                   type="button"
                   onClick={(event) => {
@@ -1245,7 +1259,7 @@ function MediaItem({
                   <Star className="w-4 h-4" />
                 </button>
               ) : null}
-              {item.cover ? (
+              {item.cover && !isVideo ? (
                 <div className="rounded-full bg-yellow-600 p-2 text-white">
                   <Star className="w-4 h-4 fill-current" />
                 </div>
@@ -1318,7 +1332,7 @@ function MediaItem({
           </div>
         ) : null}
 
-        {item.cover ? (
+        {item.cover && !isVideo ? (
           <div className="absolute bottom-2 left-2 z-10 flex items-center gap-1 rounded-full bg-amber-500 px-2 py-0.5 text-[10px] font-semibold text-white shadow-sm">
             <Star className="h-3 w-3 fill-current" />
             Cover

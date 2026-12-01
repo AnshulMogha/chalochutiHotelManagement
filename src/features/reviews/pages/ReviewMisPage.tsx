@@ -1505,7 +1505,12 @@ function AnchoredPortalPopover({
   widthClass: string;
   children: ReactNode;
 }) {
-  const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
+  const [pos, setPos] = useState<{
+    top?: number;
+    bottom?: number;
+    left: number;
+    maxHeight: number;
+  } | null>(null);
 
   useLayoutEffect(() => {
     if (!open) {
@@ -1516,31 +1521,58 @@ function AnchoredPortalPopover({
       const anchor = anchorRef.current;
       if (!anchor) return;
       const rect = anchor.getBoundingClientRect();
-      const panelWidth = Math.min(288, window.innerWidth - 16);
+      const margin = 8;
+      const gap = 6;
+      const panelWidth = Math.min(288, window.innerWidth - margin * 2);
       const left = Math.max(
-        8,
-        Math.min(rect.left, window.innerWidth - panelWidth - 8),
+        margin,
+        Math.min(rect.left, window.innerWidth - panelWidth - margin),
       );
-      const top = Math.min(rect.bottom + 6, window.innerHeight - 12);
-      setPos({ top, left });
+      const spaceBelow = window.innerHeight - rect.bottom - gap - margin;
+      const spaceAbove = rect.top - gap - margin;
+      const panelHeight = panelRef.current?.offsetHeight ?? 0;
+      const needsFlip =
+        spaceBelow < Math.max(panelHeight, 140) && spaceAbove > spaceBelow;
+
+      if (needsFlip) {
+        setPos({
+          bottom: window.innerHeight - rect.top + gap,
+          left,
+          maxHeight: Math.max(120, spaceAbove),
+        });
+      } else {
+        setPos({
+          top: rect.bottom + gap,
+          left,
+          maxHeight: Math.max(120, spaceBelow),
+        });
+      }
     };
     update();
+    // Remeasure after paint so flip/maxHeight use real panel height.
+    const raf = window.requestAnimationFrame(update);
     window.addEventListener("resize", update);
     window.addEventListener("scroll", update, true);
     return () => {
+      window.cancelAnimationFrame(raf);
       window.removeEventListener("resize", update);
       window.removeEventListener("scroll", update, true);
     };
-  }, [open, anchorRef]);
+  }, [open, anchorRef, panelRef]);
 
   if (!open || !pos || typeof document === "undefined") return null;
 
   return createPortal(
     <div
       ref={panelRef}
-      style={{ top: pos.top, left: pos.left }}
+      style={{
+        top: pos.top,
+        bottom: pos.bottom,
+        left: pos.left,
+        maxHeight: pos.maxHeight,
+      }}
       className={cn(
-        "fixed z-[200] rounded-xl border bg-white shadow-xl",
+        "fixed z-[400] max-w-[calc(100vw-1rem)] overflow-y-auto rounded-xl border bg-white shadow-xl",
         widthClass,
       )}
     >

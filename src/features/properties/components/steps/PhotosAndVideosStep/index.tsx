@@ -338,7 +338,8 @@ export function PhotosAndVideosStep() {
             {
               entityType: "HOTEL",
               entityId: hotelId,
-              cover: true,
+              // Only images can be cover; videos must stay non-cover.
+              cover: mediaItem.type === "IMAGE",
               sortOrder: 1,
             },
             mediaId

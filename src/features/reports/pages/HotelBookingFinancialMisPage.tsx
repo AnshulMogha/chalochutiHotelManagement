@@ -455,6 +455,122 @@ function restoreMisListState(): { filters: FilterDraft; page: number } {
   };
 }
 
+const HOTEL_MIS_URL_FILTER_KEYS = [
+  "hotelId",
+  "bookingId",
+  "bookingRef",
+  "search",
+  "datePreset",
+  "fromDate",
+  "toDate",
+  "dateAxis",
+  "bookingStatus",
+  "paymentStatus",
+  "agencyId",
+] as const;
+
+const DATE_AXIS_VALUES = new Set<string>([
+  "BOOKING_DATE",
+  "CHECK_IN",
+  "CHECK_OUT",
+  "BOOKING",
+  "TRAVEL",
+]);
+
+const UI_DATE_PRESET_VALUES = new Set<string>([
+  "TODAY",
+  "YESTERDAY",
+  "LAST_7_DAYS",
+  "LAST_30_DAYS",
+  "THIS_MONTH",
+  "LAST_MONTH",
+  "CUSTOM",
+]);
+
+const BOOKING_STATUS_VALUES = new Set<string>([
+  "ALL",
+  "CONFIRMED",
+  "CANCELLED",
+  "COMPLETED",
+]);
+
+const PAYMENT_STATUS_VALUES = new Set<string>([
+  "ALL",
+  "PAID",
+  "PARTIAL",
+  "PENDING",
+]);
+
+/** Apply settlement / deep-link query params onto Hotel Financial MIS filters. */
+function filtersFromSearchParams(
+  searchParams: URLSearchParams,
+): Partial<FilterDraft> | null {
+  if (!HOTEL_MIS_URL_FILTER_KEYS.some((key) => searchParams.get(key)?.trim())) {
+    return null;
+  }
+
+  const next: Partial<FilterDraft> = {};
+  const hotelId = searchParams.get("hotelId")?.trim();
+  if (hotelId) next.hotelId = hotelId;
+
+  const agencyId = searchParams.get("agencyId")?.trim();
+  if (agencyId) next.agencyId = agencyId;
+
+  const search =
+    searchParams.get("search")?.trim() ||
+    searchParams.get("bookingId")?.trim() ||
+    searchParams.get("bookingRef")?.trim();
+  if (search) next.search = search;
+
+  const bookingStatus = searchParams.get("bookingStatus")?.trim().toUpperCase();
+  if (bookingStatus && BOOKING_STATUS_VALUES.has(bookingStatus)) {
+    next.bookingStatus = bookingStatus as HotelFinancialMisBookingStatus;
+  }
+
+  const paymentStatus = searchParams.get("paymentStatus")?.trim().toUpperCase();
+  if (paymentStatus && PAYMENT_STATUS_VALUES.has(paymentStatus)) {
+    next.paymentStatus = paymentStatus as HotelFinancialMisPaymentStatus;
+  }
+
+  const preset = searchParams.get("datePreset")?.trim().toUpperCase() || "";
+  const fromDate = searchParams.get("fromDate")?.trim() || "";
+  const toDate = searchParams.get("toDate")?.trim() || "";
+
+  if (preset && UI_DATE_PRESET_VALUES.has(preset)) {
+    next.uiDatePreset = preset as UiDatePreset;
+    if (preset === "CUSTOM") {
+      next.fromDate = fromDate;
+      next.toDate = toDate;
+    } else {
+      next.fromDate = "";
+      next.toDate = "";
+    }
+  } else if (fromDate || toDate) {
+    // Unsupported presets (THIS_WEEK, etc.) arrive with resolved dates.
+    next.uiDatePreset = "CUSTOM";
+    next.fromDate = fromDate;
+    next.toDate = toDate;
+  } else if (search) {
+    // Booking deep-link without a date window — keep a wide enough default.
+    next.uiDatePreset = "LAST_30_DAYS";
+    next.fromDate = "";
+    next.toDate = "";
+  }
+
+  const dateAxisRaw = searchParams.get("dateAxis")?.trim().toUpperCase() || "";
+  if (dateAxisRaw && DATE_AXIS_VALUES.has(dateAxisRaw)) {
+    if (dateAxisRaw === "BOOKING" || dateAxisRaw === "BOOKING_DATE") {
+      next.dateAxis = "BOOKING_DATE";
+    } else if (dateAxisRaw === "TRAVEL" || dateAxisRaw === "CHECK_IN") {
+      next.dateAxis = "CHECK_IN";
+    } else if (dateAxisRaw === "CHECK_OUT") {
+      next.dateAxis = "CHECK_OUT";
+    }
+  }
+
+  return next;
+}
+
 const UI_DATE_PRESET_OPTIONS: { value: UiDatePreset; label: string }[] = [
   { value: "TODAY", label: "Today" },
   { value: "YESTERDAY", label: "Yesterday" },
@@ -599,35 +715,34 @@ export default function HotelBookingFinancialMisPage() {
   const { toast, showToast, hideToast } = useToast();
 
   const initialListState = useMemo(() => {
-    const restored = restoreMisListState();
-    const urlAgencyId = searchParams.get("agencyId");
-    const urlBookingId = searchParams.get("bookingId");
-    if (urlAgencyId) {
-      restored.filters = { ...restored.filters, agencyId: urlAgencyId };
-      restored.page = 0;
+    const fromUrl = filtersFromSearchParams(searchParams);
+    if (fromUrl) {
+      return { filters: { ...DEFAULT_DRAFT, ...fromUrl }, page: 0 };
     }
-    if (urlBookingId) {
-      restored.filters = {
-        ...restored.filters,
-        search: urlBookingId,
-        uiDatePreset: "LAST_30_DAYS",
-        fromDate: "",
-        toDate: "",
-      };
-      restored.page = 0;
-    }
-    return restored;
+    return restoreMisListState();
   }, [searchParams]);
   const [filters, setFilters] = useState<FilterDraft>(initialListState.filters);
   const [draft, setDraft] = useState<FilterDraft>(initialListState.filters);
   const [page, setPage] = useState(initialListState.page);
   const [filterOpen, setFilterOpen] = useState(false);
-  const [customFromText, setCustomFromText] = useState("");
-  const [customToText, setCustomToText] = useState("");
-  const [checkInFromText, setCheckInFromText] = useState("");
-  const [checkInToText, setCheckInToText] = useState("");
-  const [checkOutFromText, setCheckOutFromText] = useState("");
-  const [checkOutToText, setCheckOutToText] = useState("");
+  const [customFromText, setCustomFromText] = useState(() =>
+    isoToReportDateText(initialListState.filters.fromDate),
+  );
+  const [customToText, setCustomToText] = useState(() =>
+    isoToReportDateText(initialListState.filters.toDate),
+  );
+  const [checkInFromText, setCheckInFromText] = useState(() =>
+    isoToReportDateText(initialListState.filters.checkInFrom),
+  );
+  const [checkInToText, setCheckInToText] = useState(() =>
+    isoToReportDateText(initialListState.filters.checkInTo),
+  );
+  const [checkOutFromText, setCheckOutFromText] = useState(() =>
+    isoToReportDateText(initialListState.filters.checkOutFrom),
+  );
+  const [checkOutToText, setCheckOutToText] = useState(() =>
+    isoToReportDateText(initialListState.filters.checkOutTo),
+  );
   const [hotelFilterLabel, setHotelFilterLabel] = useState("");
 
   const [report, setReport] = useState<HotelFinancialMisReportResponse | null>(
@@ -743,22 +858,17 @@ export default function HotelBookingFinancialMisPage() {
   );
 
   useEffect(() => {
-    const urlBookingId = searchParams.get("bookingId");
-    if (!urlBookingId) return;
-    setFilters((prev) => ({
-      ...prev,
-      search: urlBookingId,
-      uiDatePreset: "LAST_30_DAYS",
-      fromDate: "",
-      toDate: "",
-    }));
-    setDraft((prev) => ({
-      ...prev,
-      search: urlBookingId,
-      uiDatePreset: "LAST_30_DAYS",
-      fromDate: "",
-      toDate: "",
-    }));
+    const fromUrl = filtersFromSearchParams(searchParams);
+    if (!fromUrl) return;
+    const next = { ...DEFAULT_DRAFT, ...fromUrl };
+    setFilters(next);
+    setDraft(next);
+    setCustomFromText(isoToReportDateText(next.fromDate));
+    setCustomToText(isoToReportDateText(next.toDate));
+    setCheckInFromText(isoToReportDateText(next.checkInFrom));
+    setCheckInToText(isoToReportDateText(next.checkInTo));
+    setCheckOutFromText(isoToReportDateText(next.checkOutFrom));
+    setCheckOutToText(isoToReportDateText(next.checkOutTo));
     setPage(0);
   }, [searchParams]);
 
