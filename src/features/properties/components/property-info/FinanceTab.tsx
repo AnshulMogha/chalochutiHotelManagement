@@ -293,26 +293,13 @@ export function FinanceTab({ hotelId }: FinanceTabProps) {
 
   const fetchBankChange = useCallback(async () => {
     try {
+      // Backend returns full account numbers for hotel owners and finance viewers.
       const latest = await vendorBankChangeService.getLatest("HOTEL", hotelId);
-      if (
-        latest &&
-        canViewBankVerificationMis &&
-        (latest.status === "PENDING_APPROVAL" || latest.status === "REJECTED")
-      ) {
-        try {
-          // Finance viewers get full account numbers via getById (getLatest is masked).
-          const full = await vendorBankChangeService.getById(latest.id);
-          setBankChangeRequest(full);
-          return;
-        } catch {
-          // Fall back to masked latest.
-        }
-      }
       setBankChangeRequest(latest);
     } catch {
       setBankChangeRequest(null);
     }
-  }, [canViewBankVerificationMis, hotelId]);
+  }, [hotelId]);
 
   const fetchCancelledCheque = useCallback(async () => {
     try {
