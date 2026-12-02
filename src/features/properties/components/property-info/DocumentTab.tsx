@@ -94,6 +94,8 @@ export function DocumentTab({ hotelId }: DocumentTabProps) {
   };
 
   const resolveViewUrl = async (document: Document): Promise<string> => {
+    // Staging/prod list APIs omit documentUrl for private finance keys — always
+    // resolve via signed download-url, then fall back to any stored public URL.
     if (usesSignedDocumentDownloadUrls()) {
       const docId = getDocumentId(document);
       if (docId == null) {
@@ -103,7 +105,10 @@ export function DocumentTab({ hotelId }: DocumentTabProps) {
         hotelId,
         docId,
       );
-      return String(data.downloadUrl || "").trim();
+      const signed = String(data.downloadUrl || "").trim();
+      if (signed) {
+        return signed;
+      }
     }
     return getStoredDocumentUrl(document);
   };

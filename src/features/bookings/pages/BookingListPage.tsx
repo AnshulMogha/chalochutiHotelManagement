@@ -15,8 +15,14 @@ import {
   type BookingListOrderBy,
   type BookingListSortDir,
   type BookingListDateFilter,
+  type BookingListBookingMode,
+  type BookingListBookedBy,
   type BookingListExportParams,
 } from "../services/bookingService";
+import {
+  adminService,
+  type TravelAgentOnboardingListItem,
+} from "@/features/admin/services/adminService";
 import { Toast, useToast } from "@/components/ui/Toast";
 import { DataTable } from "@/components/ui";
 import { ExportButton } from "@/components/ui/ExportButton";
@@ -66,6 +72,19 @@ const BOOKING_STATUS_OPTIONS: { value: string; label: string }[] = [
   { value: "COMPLETED", label: "Completed" },
   { value: "CANCELLED", label: "Cancelled" },
   { value: "NO_SHOW", label: "No show" },
+];
+
+const BOOKING_MODE_OPTIONS: { value: BookingListBookingMode; label: string }[] =
+  [
+    { value: "", label: "Hotel & Package" },
+    { value: "HOTEL", label: "Hotel only" },
+    { value: "PACKAGE", label: "Package only" },
+  ];
+
+const BOOKED_BY_OPTIONS: { value: BookingListBookedBy; label: string }[] = [
+  { value: "", label: "Agent & Customer" },
+  { value: "AGENT", label: "Travel agent" },
+  { value: "CUSTOMER", label: "Customer" },
 ];
 
 type BookingDateAxis =
@@ -427,6 +446,19 @@ export default function BookingListPage() {
   const [bookingStatus, setBookingStatus] = useState(() =>
     readParam("bookingStatus"),
   );
+  const [bookingMode, setBookingMode] = useState<BookingListBookingMode>(() => {
+    const raw = readParam("bookingMode").toUpperCase();
+    return raw === "HOTEL" || raw === "PACKAGE" ? raw : "";
+  });
+  const [bookedBy, setBookedBy] = useState<BookingListBookedBy>(() => {
+    const raw = readParam("bookedBy").toUpperCase();
+    return raw === "AGENT" || raw === "CUSTOMER" ? raw : "";
+  });
+  const [agencyId, setAgencyId] = useState(() => readParam("agencyId"));
+  const [travelAgents, setTravelAgents] = useState<
+    TravelAgentOnboardingListItem[]
+  >([]);
+  const [travelAgentsLoading, setTravelAgentsLoading] = useState(false);
   const [drillView, setDrillView] = useState(() => readParam("view"));
   const [bookingFilterOpen, setBookingFilterOpen] = useState(false);
   const [draftHotelIds, setDraftHotelIds] = useState<string[]>([]);
@@ -520,6 +552,9 @@ export default function BookingListPage() {
       fromDate: dateFilterParams.fromDate,
       toDate: dateFilterParams.toDate,
       bookingStatus: bookingStatus.trim() || undefined,
+      bookingMode: bookingMode || undefined,
+      bookedBy: bookedBy || undefined,
+      agencyId: agencyId.trim() || undefined,
       view: drillView || undefined,
       orderBy,
       sortDir,
@@ -533,6 +568,9 @@ export default function BookingListPage() {
     dateFilterParams.fromDate,
     dateFilterParams.toDate,
     bookingStatus,
+    bookingMode,
+    bookedBy,
+    agencyId,
     drillView,
     orderBy,
     sortDir,
@@ -638,6 +676,9 @@ export default function BookingListPage() {
     bookingId.trim() !== "" ||
     hasDateFilter ||
     bookingStatus.trim() !== "" ||
+    bookingMode !== "" ||
+    bookedBy !== "" ||
+    agencyId.trim() !== "" ||
     orderBy !== "bookingDate" ||
     sortDir !== "desc" ||
     !!drillView;
@@ -648,6 +689,9 @@ export default function BookingListPage() {
     (bookingId.trim() ? 1 : 0) +
     (hasDateFilter ? 1 : 0) +
     (bookingStatus.trim() ? 1 : 0) +
+    (bookingMode ? 1 : 0) +
+    (bookedBy ? 1 : 0) +
+    (agencyId.trim() ? 1 : 0) +
     (orderBy !== "bookingDate" || sortDir !== "desc" ? 1 : 0) +
     (drillView ? 1 : 0);
 
@@ -660,6 +704,22 @@ export default function BookingListPage() {
   const bookingStatusLabel =
     BOOKING_STATUS_OPTIONS.find((option) => option.value === bookingStatus)
       ?.label ?? "Any status";
+  const bookingModeLabel =
+    BOOKING_MODE_OPTIONS.find((option) => option.value === bookingMode)
+      ?.label ?? "Hotel & Package";
+  const bookedByLabel =
+    BOOKED_BY_OPTIONS.find((option) => option.value === bookedBy)?.label ??
+    "Agent & Customer";
+  const travelAgentLabel = (() => {
+    if (!agencyId.trim()) return null;
+    const match = travelAgents.find(
+      (agent) => String(agent.userId ?? "") === agencyId.trim(),
+    );
+    if (match) {
+      return match.agencyName || match.fullName || agencyId.trim();
+    }
+    return agencyId.trim();
+  })();
   const sortLabel = `${
     BOOKING_ORDER_OPTIONS.find((option) => option.value === orderBy)?.label ??
     "Booking date"
@@ -690,6 +750,13 @@ export default function BookingListPage() {
     bookingId.trim()
       ? { label: "Booking ID", value: bookingId.trim() }
       : null,
+    bookingMode
+      ? { label: "Booked via", value: bookingModeLabel }
+      : null,
+    bookedBy ? { label: "Booked by", value: bookedByLabel } : null,
+    travelAgentLabel
+      ? { label: "Travel agent", value: travelAgentLabel }
+      : null,
     drillView
       ? {
           label: "View",
@@ -716,6 +783,9 @@ export default function BookingListPage() {
     setCustomFrom("");
     setCustomTo("");
     setBookingStatus("");
+    setBookingMode("");
+    setBookedBy("");
+    setAgencyId("");
     setDrillView("");
     setOrderBy("bookingDate");
     setSortDir("desc");
@@ -726,6 +796,9 @@ export default function BookingListPage() {
           const next = new URLSearchParams(prev);
           next.delete("hotelId");
           next.delete("propertyIds");
+          next.delete("bookingMode");
+          next.delete("bookedBy");
+          next.delete("agencyId");
           return next;
         },
         { replace: true },
@@ -777,6 +850,9 @@ export default function BookingListPage() {
         fromDate: dateFilterParams.fromDate,
         toDate: dateFilterParams.toDate,
         bookingStatus: bookingStatus.trim() || undefined,
+        bookingMode: bookingMode || undefined,
+        bookedBy: bookedBy || undefined,
+        agencyId: agencyId.trim() || undefined,
         view: drillView || undefined,
         orderBy,
         sortDir,
@@ -794,6 +870,33 @@ export default function BookingListPage() {
   };
 
   useEffect(() => {
+    if (!bookingFilterOpen || travelAgents.length > 0) {
+      return;
+    }
+    let cancelled = false;
+    setTravelAgentsLoading(true);
+    void adminService
+      .getTravelAgentOnboardingList({ status: "APPROVED", page: 0, size: 200 })
+      .then((res) => {
+        if (cancelled) return;
+        setTravelAgents(
+          (res.content ?? []).filter(
+            (agent) => agent.userId != null && Number(agent.userId) > 0,
+          ),
+        );
+      })
+      .catch((err) => {
+        console.error("Error loading travel agents for booking filters:", err);
+      })
+      .finally(() => {
+        if (!cancelled) setTravelAgentsLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [bookingFilterOpen, travelAgents.length]);
+
+  useEffect(() => {
     if (seesAllBookings || selectedHotelId) {
       fetchBookings();
     } else {
@@ -809,6 +912,9 @@ export default function BookingListPage() {
     dateFilterParams.fromDate,
     dateFilterParams.toDate,
     bookingStatus,
+    bookingMode,
+    bookedBy,
+    agencyId,
     drillView,
     orderBy,
     sortDir,
@@ -1420,6 +1526,81 @@ export default function BookingListPage() {
             {BOOKING_STATUS_OPTIONS.map((option) => (
               <option key={option.value} value={option.value}>
                 {option.label || "All statuses"}
+              </option>
+            ))}
+          </select>
+        </label>
+
+        <label className="block">
+          <span className="mb-1 block text-xs font-medium text-slate-600">
+            Booked via
+          </span>
+          <select
+            value={bookingMode}
+            onChange={(event) => {
+              setBookingMode(event.target.value as BookingListBookingMode);
+              setPaginationModel((prev) => ({ ...prev, page: 0 }));
+            }}
+            className="w-full cursor-pointer rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-violet-300 focus:outline-none"
+          >
+            {BOOKING_MODE_OPTIONS.map((option) => (
+              <option key={option.value || "all"} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+        </label>
+
+        <label className="block">
+          <span className="mb-1 block text-xs font-medium text-slate-600">
+            Booked by
+          </span>
+          <select
+            value={bookedBy}
+            onChange={(event) => {
+              const next = event.target.value as BookingListBookedBy;
+              setBookedBy(next);
+              if (next === "CUSTOMER") {
+                setAgencyId("");
+              }
+              setPaginationModel((prev) => ({ ...prev, page: 0 }));
+            }}
+            className="w-full cursor-pointer rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-violet-300 focus:outline-none"
+          >
+            {BOOKED_BY_OPTIONS.map((option) => (
+              <option key={option.value || "all"} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+        </label>
+
+        <label className="block">
+          <span className="mb-1 block text-xs font-medium text-slate-600">
+            Travel agent
+          </span>
+          <select
+            value={agencyId}
+            onChange={(event) => {
+              setAgencyId(event.target.value);
+              if (event.target.value) {
+                setBookedBy("AGENT");
+              }
+              setPaginationModel((prev) => ({ ...prev, page: 0 }));
+            }}
+            disabled={travelAgentsLoading}
+            className="w-full cursor-pointer rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-violet-300 focus:outline-none disabled:opacity-60"
+          >
+            <option value="">
+              {travelAgentsLoading ? "Loading agents…" : "Any travel agent"}
+            </option>
+            {travelAgents.map((agent) => (
+              <option
+                key={agent.userId ?? agent.id}
+                value={String(agent.userId)}
+              >
+                {agent.agencyName || agent.fullName}
+                {agent.email ? ` (${agent.email})` : ""}
               </option>
             ))}
           </select>

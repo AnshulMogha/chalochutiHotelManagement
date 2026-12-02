@@ -632,7 +632,7 @@ export default function SalesManagerAgentsReportPage() {
     {
       field: "revenue",
       headerName: "Revenue",
-      width: 160,
+      width: 180,
       sortable: false,
       renderCell: (params) => (
         <div className="py-1 leading-tight tabular-nums text-slate-800">
@@ -644,6 +644,28 @@ export default function SalesManagerAgentsReportPage() {
           </p>
           <p className="text-xs text-slate-500">
             Outstanding {formatReportMoney(params.row.revenue.outstanding)}
+          </p>
+          <p className="text-xs text-slate-500">
+            Overdue {formatReportMoney(params.row.revenue.overdueOutstanding)}
+          </p>
+        </div>
+      ),
+    },
+    {
+      field: "commission",
+      headerName: "Commission",
+      width: 170,
+      sortable: false,
+      renderCell: (params) => (
+        <div className="py-1 leading-tight tabular-nums text-slate-800">
+          <p className="font-semibold">
+            Total {formatReportMoney(params.row.revenue.agencyCommission)}
+          </p>
+          <p className="text-xs text-slate-500">
+            TDS {formatReportMoney(params.row.revenue.agentTdsAmount)}
+          </p>
+          <p className="text-xs text-slate-500">
+            Net {formatReportMoney(params.row.revenue.agentNetCommission)}
           </p>
         </div>
       ),
@@ -682,12 +704,15 @@ export default function SalesManagerAgentsReportPage() {
     {
       field: "quality",
       headerName: "Quality",
-      width: 130,
+      width: 140,
       sortable: false,
       renderCell: (params) => (
         <div className="py-1 leading-tight tabular-nums text-slate-700">
           <p className="text-xs">
             Cancel {params.row.quality.cancellationPercent.toFixed(1)}%
+          </p>
+          <p className="text-xs text-slate-500">
+            Refund {params.row.quality.refundPercent.toFixed(1)}%
           </p>
         </div>
       ),

@@ -54,8 +54,15 @@ export interface SalesManagerAgentPortfolioRow {
   };
   revenue: {
     grossBookingValue: SalesManagerMoneyAmount;
+    agentCustomerSellingValue: SalesManagerMoneyAmount;
+    otaGrossRevenue: SalesManagerMoneyAmount;
+    agencyCommission: SalesManagerMoneyAmount;
+    agentTdsAmount: SalesManagerMoneyAmount;
+    agentNetCommission: SalesManagerMoneyAmount;
+    otaNetRevenue: SalesManagerMoneyAmount;
     collected: SalesManagerMoneyAmount;
     outstanding: SalesManagerMoneyAmount;
+    overdueOutstanding: SalesManagerMoneyAmount;
     collectionPercent: number;
     averageBookingValue: SalesManagerMoneyAmount;
   };
@@ -213,8 +220,17 @@ function normalizeAgentRow(raw: unknown): SalesManagerAgentPortfolioRow {
     },
     revenue: {
       grossBookingValue: normalizeMoney(revenueRaw.grossBookingValue),
+      agentCustomerSellingValue: normalizeMoney(
+        revenueRaw.agentCustomerSellingValue,
+      ),
+      otaGrossRevenue: normalizeMoney(revenueRaw.otaGrossRevenue),
+      agencyCommission: normalizeMoney(revenueRaw.agencyCommission),
+      agentTdsAmount: normalizeMoney(revenueRaw.agentTdsAmount),
+      agentNetCommission: normalizeMoney(revenueRaw.agentNetCommission),
+      otaNetRevenue: normalizeMoney(revenueRaw.otaNetRevenue),
       collected: normalizeMoney(revenueRaw.collected),
       outstanding: normalizeMoney(revenueRaw.outstanding),
+      overdueOutstanding: normalizeMoney(revenueRaw.overdueOutstanding),
       collectionPercent: toNumber(revenueRaw.collectionPercent),
       averageBookingValue: normalizeMoney(revenueRaw.averageBookingValue),
     },

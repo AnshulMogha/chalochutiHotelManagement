@@ -1,10 +1,10 @@
 /**
- * Production serves hotel documents from private S3 and requires a
- * short-lived signed download URL. Staging/dev still return usable
- * documentUrl/fileUrl on the list APIs.
+ * Hotel/finance documents are private (S3 and local private keys under finance/).
+ * List APIs intentionally omit documentUrl for those rows, so View must always
+ * request a short-lived signed download URL via the download-url endpoint.
  */
 export function usesSignedDocumentDownloadUrls(): boolean {
-  return import.meta.env.MODE === "production";
+  return true;
 }
 
 export function getStoredDocumentUrl(document: {

@@ -499,6 +499,9 @@ export type BookingListDateFilter =
   | "CHECK_OUT"
   | "STAYING";
 
+export type BookingListBookingMode = "HOTEL" | "PACKAGE" | "";
+export type BookingListBookedBy = "AGENT" | "CUSTOMER" | "";
+
 /** Server-side list params */
 export interface BookingListParams {
   hotelId?: string;
@@ -509,6 +512,12 @@ export interface BookingListParams {
   fromDate?: string;
   toDate?: string;
   bookingStatus?: string;
+  /** HOTEL = standalone, PACKAGE = package-linked */
+  bookingMode?: BookingListBookingMode;
+  /** AGENT = travel-agent booked, CUSTOMER = direct */
+  bookedBy?: BookingListBookedBy;
+  /** Travel-agent login user id (includes agency sub-users). */
+  agencyId?: string;
   view?: string;
   orderBy?: BookingListOrderBy;
   sortDir?: BookingListSortDir;
@@ -532,6 +541,9 @@ function buildBookingListQuery(
     fromDate,
     toDate,
     bookingStatus,
+    bookingMode,
+    bookedBy,
+    agencyId,
     view,
     orderBy,
     sortDir,
@@ -565,6 +577,15 @@ function buildBookingListQuery(
   }
   if (bookingStatus != null && bookingStatus.trim() !== "") {
     search.set("bookingStatus", bookingStatus.trim());
+  }
+  if (bookingMode === "HOTEL" || bookingMode === "PACKAGE") {
+    search.set("bookingMode", bookingMode);
+  }
+  if (bookedBy === "AGENT" || bookedBy === "CUSTOMER") {
+    search.set("bookedBy", bookedBy);
+  }
+  if (agencyId != null && agencyId.trim() !== "") {
+    search.set("agencyId", agencyId.trim());
   }
   if (orderBy) {
     search.set("orderBy", orderBy);

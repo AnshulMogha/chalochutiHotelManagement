@@ -133,6 +133,8 @@ export interface TravelAgentOnboardingListItem {
   reviewedAt?: string | null;
   onboardedByUserId?: number | null;
   onboardedBy?: string | null;
+  /** Login user id after approval; booking-list agencyId filter. */
+  userId?: number | null;
   createdAt: string;
 }
 

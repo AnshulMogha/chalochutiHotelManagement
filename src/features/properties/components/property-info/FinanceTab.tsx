@@ -337,7 +337,8 @@ export function FinanceTab({ hotelId }: FinanceTabProps) {
           docId,
         );
         url = String(data.downloadUrl || "").trim();
-      } else {
+      }
+      if (!url) {
         url = getStoredDocumentUrl(document);
       }
       if (!url) {

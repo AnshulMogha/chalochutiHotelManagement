@@ -382,7 +382,8 @@ export default function VendorBankVerificationDetailPage() {
           docId,
         );
         url = String(data.downloadUrl || "").trim();
-      } else {
+      }
+      if (!url) {
         url = getStoredDocumentUrl(document);
       }
       if (!url) {

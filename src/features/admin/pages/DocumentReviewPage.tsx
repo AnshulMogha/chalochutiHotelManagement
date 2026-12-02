@@ -149,7 +149,8 @@ export default function DocumentReviewPage() {
         }
         const data = await adminService.getAdminDocumentDownloadUrl(docId);
         url = String(data.downloadUrl || "").trim();
-      } else {
+      }
+      if (!url) {
         url = getStoredDocumentUrl(document);
       }
 
