@@ -2,10 +2,17 @@ export type HotelGstChangeRequestStatus = "PENDING" | "PROCESSED" | "REJECTED";
 
 export type HotelGstChangeRequestSource = "HOTEL_OWNER" | "ADMIN";
 
+export type GstChangeVendorType = "HOTEL" | "TRANSPORT";
+
 export type HotelGstChangeRequest = {
   id: number;
+  /** Present for hotel rows; empty string for transport-mapped rows. */
   hotelId: string;
   hotelName: string | null;
+  /** Normalized entity display name (hotel or transport vendor). */
+  entityName?: string | null;
+  vendorType?: GstChangeVendorType;
+  vendorId?: number | null;
   sourceFinanceId: number | null;
   status: HotelGstChangeRequestStatus;
   oldGstin: string | null;
@@ -61,6 +68,7 @@ export type HotelGstChangeListParams = {
   fromAt?: string;
   toAt?: string;
   search?: string;
+  vendorType?: GstChangeVendorType | "ALL" | "";
 };
 
 export type HotelGstChangeSubmitPayload = {

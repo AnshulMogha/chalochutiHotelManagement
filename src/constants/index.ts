@@ -659,6 +659,12 @@ export const API_ENDPOINTS = {
       `/finance/hotel-gst-change-requests/export/${jobId}`,
     HOTEL_GST_CHANGE_EXPORT_DOWNLOAD: (jobId: string) =>
       `/finance/hotel-gst-change-requests/export/${jobId}/download`,
+    TRANSPORT_GST_CHANGE_REQUESTS: "/finance/transport-gst-change-requests",
+    TRANSPORT_GST_CHANGE_EXPORT: "/finance/transport-gst-change-requests/export",
+    TRANSPORT_GST_CHANGE_EXPORT_JOB: (jobId: string) =>
+      `/finance/transport-gst-change-requests/export/${jobId}`,
+    TRANSPORT_GST_CHANGE_EXPORT_DOWNLOAD: (jobId: string) =>
+      `/finance/transport-gst-change-requests/export/${jobId}/download`,
     HOTEL_COMMISSION_STATEMENTS: "/finance/hotel-commission-statements",
     HOTEL_COMMISSION_PROCESSING_DASHBOARD:
       "/finance/hotel-commission-processing/dashboard",

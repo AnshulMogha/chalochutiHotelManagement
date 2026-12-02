@@ -34,7 +34,9 @@ import {
 } from "@/features/reports/components/reportUiHelpers";
 import { VendorBeneficiaryStatusPill } from "@/features/reports/components/vendorBeneficiaryUi";
 import { hotelGstChangeService } from "@/features/reports/services/hotelGstChangeService";
+import { transportGstChangeService } from "@/features/reports/services/transportGstChangeService";
 import type {
+  GstChangeVendorType,
   HotelGstChangeMisSummary,
   HotelGstChangeRequest,
   HotelGstChangeRequestStatus,
@@ -60,6 +62,7 @@ const STATUS_OPTIONS: HotelGstChangeRequestStatus[] = [
 
 type FilterDraft = {
   status: HotelGstChangeRequestStatus | "";
+  vendorType: GstChangeVendorType | "ALL" | "";
   hotelId: string;
   hotelLabel: string;
   search: string;
@@ -67,6 +70,7 @@ type FilterDraft = {
 
 const DEFAULT_FILTERS: FilterDraft = {
   status: "",
+  vendorType: "ALL",
   hotelId: "",
   hotelLabel: "",
   search: "",
@@ -100,6 +104,7 @@ export default function HotelGstChangeMisPage() {
   const activeFilterCount = useMemo(
     () =>
       (applied.status ? 1 : 0) +
+      (applied.vendorType && applied.vendorType !== "ALL" ? 1 : 0) +
       (applied.hotelId ? 1 : 0) +
       (applied.search.trim() ? 1 : 0),
     [applied],
@@ -109,17 +114,59 @@ export default function HotelGstChangeMisPage() {
     if (!canView) return;
     setLoading(true);
     try {
-      const data = await hotelGstChangeService.getDashboard({
+      const vendorType = applied.vendorType || "ALL";
+      const shared = {
         page,
         size: pageSize,
         status: applied.status,
-        hotelId: applied.hotelId || undefined,
         search: applied.search.trim() || undefined,
+      };
+
+      if (vendorType === "TRANSPORT") {
+        const data = await transportGstChangeService.getDashboard(shared);
+        setSummary(data.summary || EMPTY_SUMMARY);
+        setRows(data.items || []);
+        setTotalElements(data.totalElements ?? 0);
+        setTotalPages(data.totalPages ?? 0);
+        return;
+      }
+
+      if (vendorType === "HOTEL") {
+        const data = await hotelGstChangeService.getDashboard({
+          ...shared,
+          hotelId: applied.hotelId || undefined,
+        });
+        setSummary(data.summary || EMPTY_SUMMARY);
+        setRows(data.items || []);
+        setTotalElements(data.totalElements ?? 0);
+        setTotalPages(data.totalPages ?? 0);
+        return;
+      }
+
+      // ALL — merge hotel + transport (client-side for type visibility).
+      const [hotelData, transportData] = await Promise.all([
+        hotelGstChangeService.getDashboard({
+          ...shared,
+          hotelId: applied.hotelId || undefined,
+        }),
+        transportGstChangeService.getDashboard(shared),
+      ]);
+      const hotelSummary = hotelData.summary || EMPTY_SUMMARY;
+      const transportSummary = transportData.summary || EMPTY_SUMMARY;
+      setSummary({
+        pending: hotelSummary.pending + transportSummary.pending,
+        processed: hotelSummary.processed + transportSummary.processed,
+        rejected: hotelSummary.rejected + transportSummary.rejected,
+        total: hotelSummary.total + transportSummary.total,
       });
-      setSummary(data.summary || EMPTY_SUMMARY);
-      setRows(data.items || []);
-      setTotalElements(data.totalElements || 0);
-      setTotalPages(data.totalPages || 0);
+      const merged = [...(hotelData.items || []), ...(transportData.items || [])].sort(
+        (a, b) =>
+          new Date(b.requestedAt || 0).getTime() -
+          new Date(a.requestedAt || 0).getTime(),
+      );
+      setRows(merged);
+      setTotalElements(merged.length);
+      setTotalPages(1);
     } catch (error) {
       setRows([]);
       setTotalElements(0);
@@ -137,10 +184,29 @@ export default function HotelGstChangeMisPage() {
   useEffect(() => {
     const id = Number(requestIdParam);
     if (!Number.isFinite(id) || id <= 0) return;
-    void hotelGstChangeService
-      .getById(id)
-      .then((row) => setSelected(row))
-      .catch((error) => showToast(extractErrorMessage(error), "error"));
+    const typeParam = new URLSearchParams(window.location.search)
+      .get("vendorType")
+      ?.toUpperCase();
+    const loadDetail = async () => {
+      try {
+        if (typeParam === "TRANSPORT") {
+          setSelected(await transportGstChangeService.getById(id));
+          return;
+        }
+        if (typeParam === "HOTEL") {
+          setSelected(await hotelGstChangeService.getById(id));
+          return;
+        }
+        try {
+          setSelected(await hotelGstChangeService.getById(id));
+        } catch {
+          setSelected(await transportGstChangeService.getById(id));
+        }
+      } catch (error) {
+        showToast(extractErrorMessage(error), "error");
+      }
+    };
+    void loadDetail();
   }, [requestIdParam, showToast]);
 
   const openFilterDrawer = () => {
@@ -171,16 +237,34 @@ export default function HotelGstChangeMisPage() {
     setExporting(true);
     setExportStatus("QUEUED");
     try {
-      await hotelGstChangeService.exportDashboard(
-        {
-          status: applied.status,
-          hotelId: applied.hotelId || undefined,
-          search: applied.search.trim() || undefined,
-        },
-        format,
-        setExportStatus,
-      );
-      showToast("Hotel GST change export downloaded", "success");
+      const vendorType = applied.vendorType || "ALL";
+      if (vendorType === "TRANSPORT") {
+        await transportGstChangeService.exportDashboard(
+          {
+            status: applied.status,
+            search: applied.search.trim() || undefined,
+          },
+          format,
+          setExportStatus,
+        );
+        showToast("Transport GST change export downloaded", "success");
+      } else {
+        await hotelGstChangeService.exportDashboard(
+          {
+            status: applied.status,
+            hotelId: applied.hotelId || undefined,
+            search: applied.search.trim() || undefined,
+          },
+          format,
+          setExportStatus,
+        );
+        showToast(
+          vendorType === "HOTEL"
+            ? "Hotel GST change export downloaded"
+            : "Hotel GST change export downloaded (filter Transport separately)",
+          "success",
+        );
+      }
     } catch (error) {
       showToast(extractErrorMessage(error), "error");
     } finally {
@@ -200,17 +284,38 @@ export default function HotelGstChangeMisPage() {
         ),
       },
       {
+        field: "vendorType",
+        headerName: "Type",
+        width: 110,
+        renderCell: ({ row }) => (
+          <span
+            className={cn(
+              "inline-flex rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide ring-1 ring-inset",
+              row.vendorType === "TRANSPORT"
+                ? "bg-teal-50 text-teal-800 ring-teal-200"
+                : "bg-amber-50 text-amber-900 ring-amber-200",
+            )}
+          >
+            {row.vendorType === "TRANSPORT" ? "Transport" : "Hotel"}
+          </span>
+        ),
+      },
+      {
         field: "hotelName",
-        headerName: "Hotel",
+        headerName: "Entity",
         flex: 1.2,
         minWidth: 180,
         renderCell: ({ row }) => (
           <div className="min-w-0">
             <p className="truncate font-semibold text-slate-900">
-              {row.hotelName || "—"}
+              {row.entityName || row.hotelName || "—"}
             </p>
             <p className="truncate font-mono text-[11px] text-slate-500">
-              {row.hotelId}
+              {row.vendorType === "TRANSPORT"
+                ? row.vendorId != null
+                  ? `Vendor #${row.vendorId}`
+                  : "—"
+                : row.hotelId || "—"}
             </p>
           </div>
         ),
@@ -262,7 +367,10 @@ export default function HotelGstChangeMisPage() {
               setSelected(row);
               setDecision(null);
               setRemarks("");
-              navigate(ROUTES.REPORTS.HOTEL_GST_CHANGE_DETAIL(row.id));
+              const type = row.vendorType === "TRANSPORT" ? "TRANSPORT" : "HOTEL";
+              navigate(
+                `${ROUTES.REPORTS.HOTEL_GST_CHANGE_DETAIL(row.id)}?vendorType=${type}`,
+              );
             }}
           >
             <Eye className="h-3.5 w-3.5" />
@@ -281,21 +389,20 @@ export default function HotelGstChangeMisPage() {
       return;
     }
     setActionLoading(true);
+    const isTransport = selected.vendorType === "TRANSPORT";
+    const svc = isTransport ? transportGstChangeService : hotelGstChangeService;
     try {
       const updated =
         decision === "process"
-          ? await hotelGstChangeService.process(
-              selected.id,
-              remarks.trim() || undefined,
-            )
-          : await hotelGstChangeService.reject(selected.id, remarks.trim());
+          ? await svc.process(selected.id, remarks.trim() || undefined)
+          : await svc.reject(selected.id, remarks.trim());
       setSelected(updated);
       setDecision(null);
       setRemarks("");
       showToast(
         decision === "process"
-          ? "GST change processed"
-          : "GST change rejected",
+          ? `${isTransport ? "Transport" : "Hotel"} GST change processed`
+          : `${isTransport ? "Transport" : "Hotel"} GST change rejected`,
         "success",
       );
       await load();
@@ -325,8 +432,8 @@ export default function HotelGstChangeMisPage() {
       <div className="min-h-full bg-[#f7f8fa]">
         <div className="mx-auto max-w-350 space-y-3 px-3 py-2 sm:px-4">
           <ReportPageHeader
-            title="Hotel GST Change"
-            description="Pending, processed and rejected GST update requests from hotel owners"
+            title="GST Change"
+            description="Pending, processed and rejected GST update requests for hotel and transport partners"
             icon={FileText}
             iconClassName="bg-gradient-to-br from-amber-500 to-orange-600"
             borderClassName="border-amber-100"
@@ -337,6 +444,11 @@ export default function HotelGstChangeMisPage() {
                   to={null}
                   detail={
                     [
+                      applied.vendorType && applied.vendorType !== "ALL"
+                        ? applied.vendorType === "TRANSPORT"
+                          ? "Transport"
+                          : "Hotel"
+                        : "All types",
                       applied.status
                         ? formatStatusLabel(applied.status)
                         : "All statuses",
@@ -467,6 +579,30 @@ export default function HotelGstChangeMisPage() {
             <div className="flex-1 space-y-3 overflow-y-auto p-4">
               <label className="block">
                 <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                  Type
+                </span>
+                <select
+                  value={draft.vendorType || "ALL"}
+                  onChange={(e) =>
+                    setDraft((prev) => ({
+                      ...prev,
+                      vendorType: e.target.value as FilterDraft["vendorType"],
+                      hotelId:
+                        e.target.value === "TRANSPORT" ? "" : prev.hotelId,
+                      hotelLabel:
+                        e.target.value === "TRANSPORT" ? "" : prev.hotelLabel,
+                    }))
+                  }
+                  className="mt-1 h-10 w-full rounded-lg border border-slate-200 px-3 text-[13px]"
+                >
+                  <option value="ALL">All types</option>
+                  <option value="HOTEL">Hotel</option>
+                  <option value="TRANSPORT">Transport</option>
+                </select>
+              </label>
+
+              <label className="block">
+                <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
                   Status
                 </span>
                 <select
@@ -488,20 +624,22 @@ export default function HotelGstChangeMisPage() {
                 </select>
               </label>
 
-              <HotelLookupFilterField
-                value={draft.hotelId}
-                selectedLabel={draft.hotelLabel}
-                onChange={({ hotelId, hotelLabel }) =>
-                  setDraft((prev) => ({
-                    ...prev,
-                    hotelId,
-                    hotelLabel,
-                  }))
-                }
-                label="Hotel"
-                allLabel="All hotels"
-                placeholder="Search hotels…"
-              />
+              {draft.vendorType !== "TRANSPORT" ? (
+                <HotelLookupFilterField
+                  value={draft.hotelId}
+                  selectedLabel={draft.hotelLabel}
+                  onChange={({ hotelId, hotelLabel }) =>
+                    setDraft((prev) => ({
+                      ...prev,
+                      hotelId,
+                      hotelLabel,
+                    }))
+                  }
+                  label="Hotel"
+                  allLabel="All hotels"
+                  placeholder="Search hotels…"
+                />
+              ) : null}
 
               <label className="block">
                 <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
@@ -543,9 +681,19 @@ export default function HotelGstChangeMisPage() {
                   GST change request #{selected.id}
                 </p>
                 <h3 className="mt-0.5 truncate text-lg font-bold text-slate-900">
-                  {selected.hotelName || selected.hotelId}
+                  {selected.entityName || selected.hotelName || selected.hotelId || "—"}
                 </h3>
                 <div className="mt-1.5 flex flex-wrap items-center gap-2">
+                  <span
+                    className={cn(
+                      "rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide ring-1 ring-inset",
+                      selected.vendorType === "TRANSPORT"
+                        ? "bg-teal-50 text-teal-800 ring-teal-200"
+                        : "bg-amber-50 text-amber-900 ring-amber-200",
+                    )}
+                  >
+                    {selected.vendorType === "TRANSPORT" ? "Transport" : "Hotel"}
+                  </span>
                   <VendorBeneficiaryStatusPill value={selected.status} />
                   {selected.requestSource ? (
                     <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-slate-600">
@@ -695,8 +843,10 @@ export default function HotelGstChangeMisPage() {
               selected.bankReverifyRequired ? (
                 <div className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-[13px] text-amber-950">
                   Bank re-verification required — legal name no longer matches
-                  account holder. Hotel owner was notified to submit a bank
-                  change request.
+                  account holder.{" "}
+                  {selected.vendorType === "TRANSPORT"
+                    ? "Transport owner / TBD were notified to update bank details."
+                    : "Hotel owner was notified to submit a bank change request."}
                 </div>
               ) : null}
 

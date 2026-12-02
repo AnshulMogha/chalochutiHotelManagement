@@ -3,7 +3,11 @@ import type { AxiosError, AxiosInstance, AxiosRequestConfig } from "axios";
 import type { ApiFailureResponse, ApiSuccessResponse } from "./types/api";
 import { API_ENDPOINTS } from "@/constants";
 import { canEditPath, canEditHotelFinanceDetails, shouldBlockBasicInfoWriteRequest } from "@/lib/permissions";
-import { canVerifyHotelBank, isHotelOwner } from "@/constants/roles";
+import {
+  canVerifyHotelBank,
+  canViewHotelGstChangeMis,
+  isHotelOwner,
+} from "@/constants/roles";
 import { getStoredUserProfile } from "@/lib/userProfileStorage";
 
 // Base URL
@@ -185,12 +189,16 @@ export class ApiClient {
           if (isFinanceVerifyBank && canVerifyHotelBank(user?.roles)) {
             return config;
           }
-          // Hotel owner GST change request (and finance process/reject) from Finance page.
-          const isHotelGstChangeRequest =
-            /\/finance\/hotel-gst-change-requests(\/|$)/i.test(requestUrl);
+          // Hotel / transport GST change request (and finance process/reject) from Finance / MIS.
+          const isGstChangeRequest =
+            /\/finance\/(hotel|transport)-gst-change-requests(\/|$)/i.test(
+              requestUrl,
+            );
           if (
-            isHotelGstChangeRequest &&
-            (canEditHotelFinanceDetails(user) || isHotelOwner(user?.roles))
+            isGstChangeRequest &&
+            (canEditHotelFinanceDetails(user) ||
+              isHotelOwner(user?.roles) ||
+              canViewHotelGstChangeMis(user?.roles))
           ) {
             return config;
           }

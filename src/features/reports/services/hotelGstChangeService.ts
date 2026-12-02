@@ -41,10 +41,14 @@ function strOrNull(value: unknown): string | null {
 }
 
 function normalizeRequest(raw: Record<string, unknown>): HotelGstChangeRequest {
+  const hotelName = strOrNull(raw.hotelName);
   return {
     id: Number(raw.id),
     hotelId: String(raw.hotelId ?? ""),
-    hotelName: strOrNull(raw.hotelName),
+    hotelName,
+    entityName: hotelName,
+    vendorType: "HOTEL",
+    vendorId: null,
     sourceFinanceId:
       raw.sourceFinanceId != null ? Number(raw.sourceFinanceId) : null,
     status: (raw.status as HotelGstChangeRequest["status"]) ?? "PENDING",

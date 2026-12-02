@@ -715,29 +715,24 @@ export default function VendorBankVerificationDetailPage() {
                       Current bank
                     </p>
                     <div className="space-y-2.5">
-                      <CompareField
-                        label="Bank"
-                        value={changeRequest.oldBankName || detail.bankName}
-                      />
+                      {/* Always mirror "Current bank details" above (beneficiary / MIS).
+                          Do not use changeRequest.old* here — transport GST / stale
+                          snapshots can leave old* equal to proposed while MIS current differs. */}
+                      <CompareField label="Bank" value={detail.bankName} />
                       <CompareField
                         label="Account holder"
-                        value={
-                          changeRequest.oldAccountHolderName ||
-                          detail.accountHolderName
-                        }
+                        value={detail.accountHolderName}
                       />
                       <CompareField
                         label="Account number"
                         value={
-                          changeRequest.oldAccountNumber ||
-                          detail.accountNumber ||
-                          detail.maskedAccountNumber
+                          detail.accountNumber || detail.maskedAccountNumber
                         }
                         mono
                       />
                       <CompareField
                         label="IFSC"
-                        value={changeRequest.oldIfsc || detail.ifscCode}
+                        value={detail.ifscCode}
                         mono
                       />
                     </div>
