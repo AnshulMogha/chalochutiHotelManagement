@@ -366,6 +366,17 @@ export default function BookingListPage() {
   const { user } = useAuth();
   const seesAllBookings =
     isSuperAdmin(user?.roles) || isAuditorRole(user?.roles);
+  /** Hotel Owner / Manager / Accountant — no travel-agent picker in booking filters. */
+  const canFilterByTravelAgent = useMemo(() => {
+    if (seesAllBookings) return true;
+    const roles = user?.roles ?? [];
+    const hotelPropertyRoles = new Set([
+      "HOTEL_OWNER",
+      "HOTEL_MANAGER",
+      "HOTEL_ACCOUNTANT",
+    ]);
+    return !roles.some((role) => hotelPropertyRoles.has(role));
+  }, [seesAllBookings, user?.roles]);
   const selectedHotelIds = useMemo(() => {
     const propertyIds = searchParams
       .get("propertyIds")
@@ -554,7 +565,10 @@ export default function BookingListPage() {
       bookingStatus: bookingStatus.trim() || undefined,
       bookingMode: bookingMode || undefined,
       bookedBy: bookedBy || undefined,
-      agencyId: agencyId.trim() || undefined,
+      agencyId:
+        canFilterByTravelAgent && agencyId.trim()
+          ? agencyId.trim()
+          : undefined,
       view: drillView || undefined,
       orderBy,
       sortDir,
@@ -571,6 +585,7 @@ export default function BookingListPage() {
     bookingMode,
     bookedBy,
     agencyId,
+    canFilterByTravelAgent,
     drillView,
     orderBy,
     sortDir,
@@ -678,7 +693,7 @@ export default function BookingListPage() {
     bookingStatus.trim() !== "" ||
     bookingMode !== "" ||
     bookedBy !== "" ||
-    agencyId.trim() !== "" ||
+    (canFilterByTravelAgent && agencyId.trim() !== "") ||
     orderBy !== "bookingDate" ||
     sortDir !== "desc" ||
     !!drillView;
@@ -691,7 +706,7 @@ export default function BookingListPage() {
     (bookingStatus.trim() ? 1 : 0) +
     (bookingMode ? 1 : 0) +
     (bookedBy ? 1 : 0) +
-    (agencyId.trim() ? 1 : 0) +
+    (canFilterByTravelAgent && agencyId.trim() ? 1 : 0) +
     (orderBy !== "bookingDate" || sortDir !== "desc" ? 1 : 0) +
     (drillView ? 1 : 0);
 
@@ -711,7 +726,7 @@ export default function BookingListPage() {
     BOOKED_BY_OPTIONS.find((option) => option.value === bookedBy)?.label ??
     "Agent & Customer";
   const travelAgentLabel = (() => {
-    if (!agencyId.trim()) return null;
+    if (!canFilterByTravelAgent || !agencyId.trim()) return null;
     const match = travelAgents.find(
       (agent) => String(agent.userId ?? "") === agencyId.trim(),
     );
@@ -852,7 +867,10 @@ export default function BookingListPage() {
         bookingStatus: bookingStatus.trim() || undefined,
         bookingMode: bookingMode || undefined,
         bookedBy: bookedBy || undefined,
-        agencyId: agencyId.trim() || undefined,
+        agencyId:
+          canFilterByTravelAgent && agencyId.trim()
+            ? agencyId.trim()
+            : undefined,
         view: drillView || undefined,
         orderBy,
         sortDir,
@@ -870,7 +888,17 @@ export default function BookingListPage() {
   };
 
   useEffect(() => {
-    if (!bookingFilterOpen || travelAgents.length > 0) {
+    if (!canFilterByTravelAgent && agencyId) {
+      setAgencyId("");
+    }
+  }, [canFilterByTravelAgent, agencyId]);
+
+  useEffect(() => {
+    if (
+      !canFilterByTravelAgent ||
+      !bookingFilterOpen ||
+      travelAgents.length > 0
+    ) {
       return;
     }
     let cancelled = false;
@@ -894,7 +922,7 @@ export default function BookingListPage() {
     return () => {
       cancelled = true;
     };
-  }, [bookingFilterOpen, travelAgents.length]);
+  }, [bookingFilterOpen, canFilterByTravelAgent, travelAgents.length]);
 
   useEffect(() => {
     if (seesAllBookings || selectedHotelId) {
@@ -1575,36 +1603,38 @@ export default function BookingListPage() {
           </select>
         </label>
 
-        <label className="block">
-          <span className="mb-1 block text-xs font-medium text-slate-600">
-            Travel agent
-          </span>
-          <select
-            value={agencyId}
-            onChange={(event) => {
-              setAgencyId(event.target.value);
-              if (event.target.value) {
-                setBookedBy("AGENT");
-              }
-              setPaginationModel((prev) => ({ ...prev, page: 0 }));
-            }}
-            disabled={travelAgentsLoading}
-            className="w-full cursor-pointer rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-violet-300 focus:outline-none disabled:opacity-60"
-          >
-            <option value="">
-              {travelAgentsLoading ? "Loading agents…" : "Any travel agent"}
-            </option>
-            {travelAgents.map((agent) => (
-              <option
-                key={agent.userId ?? agent.id}
-                value={String(agent.userId)}
-              >
-                {agent.agencyName || agent.fullName}
-                {agent.email ? ` (${agent.email})` : ""}
+        {canFilterByTravelAgent ? (
+          <label className="block">
+            <span className="mb-1 block text-xs font-medium text-slate-600">
+              Travel agent
+            </span>
+            <select
+              value={agencyId}
+              onChange={(event) => {
+                setAgencyId(event.target.value);
+                if (event.target.value) {
+                  setBookedBy("AGENT");
+                }
+                setPaginationModel((prev) => ({ ...prev, page: 0 }));
+              }}
+              disabled={travelAgentsLoading}
+              className="w-full cursor-pointer rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-violet-300 focus:outline-none disabled:opacity-60"
+            >
+              <option value="">
+                {travelAgentsLoading ? "Loading agents…" : "Any travel agent"}
               </option>
-            ))}
-          </select>
-        </label>
+              {travelAgents.map((agent) => (
+                <option
+                  key={agent.userId ?? agent.id}
+                  value={String(agent.userId)}
+                >
+                  {agent.agencyName || agent.fullName}
+                  {agent.email ? ` (${agent.email})` : ""}
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : null}
 
         <div className="grid grid-cols-2 gap-3">
           <label className="block">
