@@ -472,27 +472,16 @@ export function FinanceTab({ hotelId }: FinanceTabProps) {
   };
 
   const handleIfscChange = (value: string) => {
-    const formatted = value.toUpperCase().replace(/[^A-Z0-9]/g, "");
-    if (formatted.length <= 11) {
-      let validFormat = "";
-      const firstFour = formatted.substring(0, 4).replace(/[^A-Z]/g, "");
-      validFormat = firstFour;
-      if (formatted.length > 4) {
-        if (formatted[4] === "0") {
-          validFormat += "0";
-        } else if (!/[A-Z]/.test(formatted[4])) {
-          validFormat += "0";
-        }
-      }
-      if (formatted.length > 5) {
-        const rest = formatted.substring(5).replace(/[^0-9]/g, "");
-        validFormat += rest;
-      }
-      if (validFormat.length > 11) {
-        validFormat = validFormat.substring(0, 11);
-      }
-      handleChange("bankIfsc", validFormat);
+    // IFSC: 4 letters + fixed 0 + 6 alphanumeric (e.g. BARB0TRDGUR, HDFC0001234)
+    const formatted = value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 11);
+    let validFormat = formatted.substring(0, 4).replace(/[^A-Z]/g, "");
+    if (formatted.length > 4) {
+      validFormat += "0";
     }
+    if (formatted.length > 5) {
+      validFormat += formatted.substring(5).replace(/[^A-Z0-9]/g, "");
+    }
+    handleChange("bankIfsc", validFormat.slice(0, 11));
   };
 
   const validatePan = (pan: string): boolean => {
@@ -501,7 +490,7 @@ export function FinanceTab({ hotelId }: FinanceTabProps) {
   };
 
   const validateIfsc = (ifsc: string): boolean => {
-    const ifscRegex = /^[A-Z]{4}0[0-9]{6}$/;
+    const ifscRegex = /^[A-Z]{4}0[A-Z0-9]{6}$/;
     return ifscRegex.test(ifsc);
   };
 
@@ -572,7 +561,7 @@ export function FinanceTab({ hotelId }: FinanceTabProps) {
     }
     if (!validateIfsc(formData.bankIfsc)) {
       showToast(
-        "IFSC format is invalid. Format: 4 letters + 0 + 6 digits (e.g., HDFC0001234)",
+        "IFSC format is invalid. Format: 4 letters + 0 + 6 alphanumeric (e.g., BARB0TRDGUR)",
         "error",
       );
       return false;
@@ -1572,7 +1561,7 @@ export function FinanceTab({ hotelId }: FinanceTabProps) {
                   </FinanceFieldHint>
                 ) : ifscFormatInvalid ? (
                   <FinanceFieldHint error>
-                    Invalid IFSC format (4 letters + 0 + 6 digits)
+                    Invalid IFSC format (4 letters + 0 + 6 alphanumeric)
                   </FinanceFieldHint>
                 ) : null}
               </FinanceFieldWrap>

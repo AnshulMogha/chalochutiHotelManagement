@@ -174,25 +174,41 @@ export interface TravelAgentOnboardingListParams {
 }
 
 /** Full item from GET travel-agent/onboarding/:id */
+export type GstRegistrationType = "GST_REGISTERED" | "GST_UNREGISTERED";
+
 export interface TravelAgentOnboardingItem {
   id: number;
   title: string;
   fullName: string;
   email: string;
+  mobile?: string | null;
   agencyName: string;
+  legalName?: string | null;
   agencyTier: AgencyTier;
   panNumber: string;
   panCardDocumentUrl: string;
+  gstRegistrationType?: GstRegistrationType | null;
   gstNumber: string;
+  gstDocumentUrl?: string | null;
   businessAddress: string;
   city: string;
   state: string;
   pinCode: string;
+  operationalAddressSameAsRegistered?: boolean;
+  operationalAddress?: string | null;
+  operationalCity?: string | null;
+  operationalState?: string | null;
+  operationalPinCode?: string | null;
   accountHolderName: string;
   accountNumber: string;
   ifscCode: string;
   bankName: string;
+  cancelledChequeDocumentUrl?: string | null;
   termsAccepted: boolean;
+  agreementAccepted?: boolean;
+  agreementVersion?: string | null;
+  agreementAcceptedAt?: string | null;
+  agreementAcceptedByUserId?: number | null;
   status: TravelAgentOnboardingStatus;
   onboardedByUserId?: number | null;
   onboardedBy?: string | null;
@@ -221,20 +237,33 @@ export interface TravelAgentOnboardingCreatePayload {
   title: string;
   fullName: string;
   email: string;
+  mobile: string;
   agencyName: string;
+  legalName: string;
   agencyTier: AgencyTier;
   panNumber: string;
-  panCardDocumentUrl: string;
-  gstNumber: string;
+  panCardDocumentUrl?: string;
+  gstRegistrationType: GstRegistrationType;
+  gstNumber?: string;
+  gstDocumentUrl?: string;
   businessAddress: string;
   city: string;
   state: string;
   pinCode: string;
+  operationalAddressSameAsRegistered: boolean;
+  operationalAddress?: string;
+  operationalCity?: string;
+  operationalState?: string;
+  operationalPinCode?: string;
   accountHolderName: string;
   accountNumber: string;
+  confirmAccountNumber: string;
   ifscCode: string;
   bankName: string;
+  cancelledChequeDocumentUrl: string;
   termsAccepted: boolean;
+  agreementAccepted?: boolean;
+  agreementVersion?: string;
 }
 
 export interface User {
@@ -1161,9 +1190,10 @@ export const adminService = {
     );
     return response.data || [];
   },
-  getCities: async (): Promise<CityMasterItem[]> => {
+  getCities: async (stateId?: number): Promise<CityMasterItem[]> => {
     const response = await apiClient.get<ApiSuccessResponse<CityMasterItem[]>>(
       API_ENDPOINTS.ADMIN.GET_CITIES,
+      stateId != null ? { params: { stateId } } : undefined,
     );
     return response.data || [];
   },

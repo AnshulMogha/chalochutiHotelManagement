@@ -56,7 +56,7 @@ const HOTEL_FINANCE_DOC_TYPES: Array<{ type: DocumentType; label: string }> = [
 const TRANSPORT_FINANCE_DOC_TYPES: Array<{ type: DocumentType; label: string }> =
   [
     { type: "GST_CERTIFICATE", label: "GST Certificate" },
-    { type: "PAN_CARD", label: "PAN Card" },
+    { type: "AGREEMENT", label: "Agreement" },
     { type: "CANCELLED_CHEQUE", label: "Cancelled Cheque" },
     { type: "ADDRESS_PROOF", label: "Address Proof" },
   ];

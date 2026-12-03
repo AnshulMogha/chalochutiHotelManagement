@@ -18,18 +18,10 @@ import {
 import {
   X,
   User,
-  FileText,
-  Building2,
-  Landmark,
   Clock,
   CheckCircle,
   XCircle,
   LayoutGrid,
-  Mail,
-  MapPin,
-  Hash,
-  IdCard,
-  Briefcase,
   Loader2,
   AlertCircle,
 } from "lucide-react";
@@ -59,6 +51,10 @@ import {
   getTravelPartnerRemarkTone,
   travelPartnerTableGridSx,
 } from "../components/travelPartnerTableUi";
+import {
+  TravelAgentOnboardingDetailView,
+  type AgentDetailStep,
+} from "../components/TravelAgentOnboardingDetailView";
 
 export type TravelPartnerStatus = "ALL" | "PENDING" | "APPROVED" | "REJECTED";
 export type TravelPartnerRowStatus = Exclude<TravelPartnerStatus, "ALL">;
@@ -97,15 +93,24 @@ export interface TravelPartner {
   onboardedByUserId?: number | null;
   panNumber?: string;
   panCardFileUrl?: string;
+  mobile?: string;
+  legalName?: string;
+  gstRegistrationType?: string;
   gstNumber?: string;
+  gstDocumentUrl?: string;
   businessAddress?: string;
   city?: string;
   state?: string;
   pincode?: string;
+  operationalAddressSameAsRegistered?: boolean;
+  operationalAddress?: string;
   accountHolderName?: string;
   accountNumber?: string;
   ifsc?: string;
   bankName?: string;
+  cancelledChequeDocumentUrl?: string;
+  agreementAccepted?: boolean;
+  agreementVersion?: string;
   reviewedAt?: string;
   remarks?: string;
 }
@@ -154,15 +159,25 @@ function mapOnboardingToPartner(
     onboardedByUserId: item.onboardedByUserId ?? null,
     panNumber: item.panNumber,
     panCardFileUrl: item.panCardDocumentUrl,
+    mobile: item.mobile ?? undefined,
+    legalName: item.legalName ?? undefined,
+    gstRegistrationType: item.gstRegistrationType ?? undefined,
     gstNumber: item.gstNumber,
+    gstDocumentUrl: item.gstDocumentUrl ?? undefined,
     businessAddress: item.businessAddress,
     city: item.city,
     state: item.state,
     pincode: item.pinCode,
+    operationalAddressSameAsRegistered:
+      item.operationalAddressSameAsRegistered,
+    operationalAddress: item.operationalAddress ?? undefined,
     accountHolderName: item.accountHolderName,
     accountNumber: item.accountNumber,
     ifsc: item.ifscCode,
     bankName: item.bankName,
+    cancelledChequeDocumentUrl: item.cancelledChequeDocumentUrl ?? undefined,
+    agreementAccepted: item.agreementAccepted,
+    agreementVersion: item.agreementVersion ?? undefined,
     reviewedAt: item.reviewedAt ?? undefined,
     remarks: item.rejectionRemarks ?? undefined,
   };
@@ -230,12 +245,6 @@ function formatDate(iso: string) {
   });
 }
 
-function isPdfDocument(url?: string) {
-  if (!url) return false;
-  const cleanUrl = url.split("?")[0].toLowerCase();
-  return cleanUrl.endsWith(".pdf");
-}
-
 function formatAgencyTier(tier?: AgencyTier) {
   if (!tier) return "—";
   return (
@@ -254,7 +263,7 @@ export default function TravelPartnersPage() {
   const [showApproveModal, setShowApproveModal] = useState(false);
   const [showRejectModal, setShowRejectModal] = useState(false);
   const [isProcessing, setIsProcessing] = useState(false);
-  const [detailStep, setDetailStep] = useState<1 | 2>(1);
+  const [detailStep, setDetailStep] = useState<AgentDetailStep>(1);
   const [loading, setLoading] = useState(true);
   const [listError, setListError] = useState<string | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
@@ -292,7 +301,7 @@ export default function TravelPartnersPage() {
   );
   const showApproveRejectActions =
     selectedPartner?.status === "PENDING" &&
-    (!isZonalSales || detailStep === 2);
+    (!isZonalSales || detailStep === 3);
 
   const activeFilterCount =
     (appliedFilters.email ? 1 : 0) +
@@ -994,7 +1003,7 @@ export default function TravelPartnersPage() {
           onClick={() => setSelectedPartner(null)}
         >
           <div
-            className="bg-white rounded-2xl shadow-2xl w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden"
+            className="bg-white rounded-2xl shadow-2xl w-full max-w-5xl max-h-[90vh] flex flex-col overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
             <div
@@ -1058,262 +1067,19 @@ export default function TravelPartnersPage() {
               </button>
             </div>
 
-            {/* Step indicators */}
-            <div className="flex gap-1 border-b border-gray-200 px-4 py-2 bg-slate-50/80">
-              <button
-                type="button"
-                onClick={() => setDetailStep(1)}
-                className={cn(
-                  "flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition-all",
-                  detailStep === 1
-                    ? "bg-blue-600 text-white shadow-sm"
-                    : "text-gray-600 hover:bg-blue-50 hover:text-blue-700",
-                )}
-              >
-                <User className="h-4 w-4" />
-                Personal & PAN
-              </button>
-              <button
-                type="button"
-                onClick={() => setDetailStep(2)}
-                className={cn(
-                  "flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition-all",
-                  detailStep === 2
-                    ? "bg-indigo-600 text-white shadow-sm"
-                    : "text-gray-600 hover:bg-indigo-50 hover:text-indigo-700",
-                )}
-              >
-                <Building2 className="h-4 w-4" />
-                Business & Bank
-              </button>
-            </div>
-
-            <div className="flex-1 overflow-y-auto p-6">
-              {detailLoading ? (
-                <div className="flex flex-col items-center justify-center py-12">
-                  <Loader2 className="mb-3 h-8 w-8 animate-spin text-[#2f3d95]" />
-                  <p className="text-sm text-gray-500">Loading details…</p>
-                </div>
-              ) : (
-                <>
-                  {detailStep === 1 && (
-                    <div className="space-y-6">
-                      <section className="rounded-xl border border-blue-100 bg-blue-50/50 p-4">
-                        <h3 className="flex items-center gap-2 text-sm font-semibold text-blue-900 mb-3">
-                          <User className="h-4 w-4 text-blue-600" />
-                          Personal details
-                        </h3>
-                        <dl className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
-                          {selectedPartner.title ? (
-                            <div className="flex items-start gap-2">
-                              <Hash className="h-4 w-4 text-blue-500 mt-0.5 shrink-0" />
-                              <div>
-                                <dt className="text-gray-500">Title</dt>
-                                <dd className="font-medium text-gray-900">
-                                  {selectedPartner.title}
-                                </dd>
-                              </div>
-                            </div>
-                          ) : null}
-                          <div className="flex items-start gap-2">
-                            <User className="h-4 w-4 text-blue-500 mt-0.5 shrink-0" />
-                            <div>
-                              <dt className="text-gray-500">Name</dt>
-                              <dd className="font-medium text-gray-900">
-                                {selectedPartner.name ?? "—"}
-                              </dd>
-                            </div>
-                          </div>
-                          <div className="sm:col-span-2 flex items-start gap-2">
-                            <Mail className="h-4 w-4 text-blue-500 mt-0.5 shrink-0" />
-                            <div className="min-w-0">
-                              <dt className="text-gray-500">Email</dt>
-                              <dd className="font-medium text-gray-900 break-all">
-                                {selectedPartner.email ?? "—"}
-                              </dd>
-                            </div>
-                          </div>
-                          <div className="sm:col-span-2 flex items-start gap-2">
-                            <User className="h-4 w-4 text-blue-500 mt-0.5 shrink-0" />
-                            <div className="min-w-0">
-                              <dt className="text-gray-500">Onboarded by</dt>
-                              <dd className="font-medium text-gray-900 break-all">
-                                {selectedPartner.onboardedBy || "—"}
-                              </dd>
-                            </div>
-                          </div>
-                        </dl>
-                      </section>
-                      <section className="rounded-xl border border-slate-200 bg-slate-50/50 p-4">
-                        <h3 className="flex items-center gap-2 text-sm font-semibold text-slate-800 mb-3">
-                          <FileText className="h-4 w-4 text-slate-600" />
-                          PAN details
-                        </h3>
-                        <dl className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm mb-4">
-                          <div className="flex items-start gap-2">
-                            <IdCard className="h-4 w-4 text-slate-500 mt-0.5 shrink-0" />
-                            <div>
-                              <dt className="text-gray-500">Agency name</dt>
-                              <dd className="font-medium text-gray-900">
-                                {selectedPartner.agencyNumber ?? "—"}
-                              </dd>
-                            </div>
-                          </div>
-                          <div className="flex items-start gap-2">
-                            <Briefcase className="h-4 w-4 text-slate-500 mt-0.5 shrink-0" />
-                            <div>
-                              <dt className="text-gray-500">Agency tier</dt>
-                              <dd className="font-medium text-gray-900">
-                                {formatAgencyTier(selectedPartner.agencyTier)}
-                              </dd>
-                            </div>
-                          </div>
-                          <div className="flex items-start gap-2">
-                            <Hash className="h-4 w-4 text-slate-500 mt-0.5 shrink-0" />
-                            <div>
-                              <dt className="text-gray-500">PAN number</dt>
-                              <dd className="font-medium text-gray-900">
-                                {selectedPartner.panNumber ?? "—"}
-                              </dd>
-                            </div>
-                          </div>
-                        </dl>
-                        {selectedPartner.panCardFileUrl ? (
-                          <div>
-                            <dt className="text-gray-500 text-sm mb-2 flex items-center gap-1.5">
-                              <FileText className="h-3.5 w-3.5" /> PAN document
-                            </dt>
-                            {isPdfDocument(selectedPartner.panCardFileUrl) ? (
-                              <a
-                                href={selectedPartner.panCardFileUrl}
-                                target="_blank"
-                                rel="noreferrer"
-                                className="inline-flex items-center rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm font-medium text-emerald-800 hover:bg-emerald-100"
-                              >
-                                View document
-                              </a>
-                            ) : (
-                              <div className="rounded-lg border border-slate-200 overflow-hidden bg-white">
-                                <img
-                                  src={selectedPartner.panCardFileUrl}
-                                  alt="PAN card"
-                                  className="w-full max-h-64 object-contain"
-                                />
-                              </div>
-                            )}
-                          </div>
-                        ) : null}
-                      </section>
-                    </div>
-                  )}
-                  {detailStep === 2 && (
-                    <div className="space-y-6">
-                      <section className="rounded-xl border border-teal-100 bg-teal-50/50 p-4">
-                        <h3 className="flex items-center gap-2 text-sm font-semibold text-teal-900 mb-3">
-                          <Briefcase className="h-4 w-4 text-teal-600" />
-                          Business details
-                        </h3>
-                        <dl className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
-                          <div className="sm:col-span-2 flex items-start gap-2">
-                            <Hash className="h-4 w-4 text-teal-500 mt-0.5 shrink-0" />
-                            <div>
-                              <dt className="text-gray-500">GST number</dt>
-                              <dd className="font-medium text-gray-900">
-                                {selectedPartner.gstNumber ?? "—"}
-                              </dd>
-                            </div>
-                          </div>
-                          <div className="sm:col-span-2 flex items-start gap-2">
-                            <MapPin className="h-4 w-4 text-teal-500 mt-0.5 shrink-0" />
-                            <div>
-                              <dt className="text-gray-500">
-                                Business address
-                              </dt>
-                              <dd className="font-medium text-gray-900">
-                                {selectedPartner.businessAddress ?? "—"}
-                              </dd>
-                            </div>
-                          </div>
-                          <div className="flex items-start gap-2">
-                            <MapPin className="h-4 w-4 text-teal-500 mt-0.5 shrink-0" />
-                            <div>
-                              <dt className="text-gray-500">City</dt>
-                              <dd className="font-medium text-gray-900">
-                                {selectedPartner.city ?? "—"}
-                              </dd>
-                            </div>
-                          </div>
-                          <div className="flex items-start gap-2">
-                            <MapPin className="h-4 w-4 text-teal-500 mt-0.5 shrink-0" />
-                            <div>
-                              <dt className="text-gray-500">State</dt>
-                              <dd className="font-medium text-gray-900">
-                                {selectedPartner.state ?? "—"}
-                              </dd>
-                            </div>
-                          </div>
-                          <div className="flex items-start gap-2">
-                            <Hash className="h-4 w-4 text-teal-500 mt-0.5 shrink-0" />
-                            <div>
-                              <dt className="text-gray-500">Pincode</dt>
-                              <dd className="font-medium text-gray-900">
-                                {selectedPartner.pincode ?? "—"}
-                              </dd>
-                            </div>
-                          </div>
-                        </dl>
-                      </section>
-                      <section className="rounded-xl border border-indigo-100 bg-indigo-50/50 p-4">
-                        <h3 className="flex items-center gap-2 text-sm font-semibold text-indigo-900 mb-3">
-                          <Landmark className="h-4 w-4 text-indigo-600" />
-                          Bank details
-                        </h3>
-                        <dl className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
-                          <div className="sm:col-span-2 flex items-start gap-2">
-                            <User className="h-4 w-4 text-indigo-500 mt-0.5 shrink-0" />
-                            <div>
-                              <dt className="text-gray-500">
-                                Account holder name
-                              </dt>
-                              <dd className="font-medium text-gray-900">
-                                {selectedPartner.accountHolderName ?? "—"}
-                              </dd>
-                            </div>
-                          </div>
-                          <div className="flex items-start gap-2">
-                            <Hash className="h-4 w-4 text-indigo-500 mt-0.5 shrink-0" />
-                            <div>
-                              <dt className="text-gray-500">Account number</dt>
-                              <dd className="font-medium text-gray-900">
-                                {selectedPartner.accountNumber ?? "—"}
-                              </dd>
-                            </div>
-                          </div>
-                          <div className="flex items-start gap-2">
-                            <Hash className="h-4 w-4 text-indigo-500 mt-0.5 shrink-0" />
-                            <div>
-                              <dt className="text-gray-500">IFSC</dt>
-                              <dd className="font-medium text-gray-900">
-                                {selectedPartner.ifsc ?? "—"}
-                              </dd>
-                            </div>
-                          </div>
-                          <div className="sm:col-span-2 flex items-start gap-2">
-                            <Landmark className="h-4 w-4 text-indigo-500 mt-0.5 shrink-0" />
-                            <div>
-                              <dt className="text-gray-500">Bank name</dt>
-                              <dd className="font-medium text-gray-900">
-                                {selectedPartner.bankName ?? "—"}
-                              </dd>
-                            </div>
-                          </div>
-                        </dl>
-                      </section>
-                    </div>
-                  )}
-                </>
-              )}
-            </div>
+            {detailLoading ? (
+              <div className="flex flex-1 flex-col items-center justify-center py-12">
+                <Loader2 className="mb-3 h-8 w-8 animate-spin text-[#2f3d95]" />
+                <p className="text-sm text-gray-500">Loading details…</p>
+              </div>
+            ) : (
+              <TravelAgentOnboardingDetailView
+                partner={selectedPartner}
+                step={detailStep}
+                onStepChange={setDetailStep}
+                formatAgencyTier={formatAgencyTier}
+              />
+            )}
 
             {(showApproveRejectActions || selectedPartner.status === "PENDING") && (
               <div className="flex items-center justify-end gap-3 px-6 py-4 border-t border-gray-200 bg-gray-50 shrink-0">

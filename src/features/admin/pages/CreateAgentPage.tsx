@@ -1,10 +1,19 @@
-import { useState, useCallback, useEffect, useRef } from "react";
+import {
+  useState,
+  useCallback,
+  useEffect,
+  useRef,
+  type ReactNode,
+} from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { Button, Input, Label, Select } from "@/components/ui";
 import { Toast, useToast } from "@/components/ui/Toast";
 import { ROUTES } from "@/constants";
 import { adminService } from "../services/adminService";
-import type { StateMasterItem } from "../services/adminService";
+import type {
+  GstRegistrationType,
+  StateMasterItem,
+} from "../services/adminService";
 import { propertyService } from "@/features/properties/services/propertyService";
 import type { ApiFailureResponse } from "@/services/api/types/api";
 import {
@@ -18,16 +27,21 @@ import {
   ShieldCheck,
   CheckCircle2,
   Lock,
+  RefreshCw,
+  FileText,
+  ChevronLeft,
+  ChevronRight,
+  MapPin,
+  IdCard,
 } from "lucide-react";
+import type { LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
-import {
-  GSTIN_PAN_MISMATCH_MESSAGE,
-  gstinMatchesPan,
-} from "@/lib/gstinPanConsistency";
+import { extractPanFromGstin } from "@/lib/gstinPanConsistency";
 import {
   BANK_HOLDER_LEGAL_NAME_MISSING_MESSAGE,
   hasVerifiedLegalName,
 } from "@/lib/legalNameMatch";
+import { useAuth } from "@/hooks/useAuth";
 
 const TITLE_OPTIONS = [
   { value: "Mr", label: "Mr" },
@@ -43,26 +57,38 @@ const AGENCY_TIER_OPTIONS = [
   { value: "SILVER", label: "Silver" },
   { value: "BRONZE", label: "Bronze" },
 ];
+const GST_TYPE_OPTIONS = [
+  { value: "GST_REGISTERED", label: "GST registered" },
+  { value: "GST_UNREGISTERED", label: "GST unregistered" },
+];
+const STEPS: Array<{ id: 1 | 2 | 3; label: string; icon: LucideIcon }> = [
+  { id: 1, label: "Personal", icon: User },
+  { id: 2, label: "Agency & GST", icon: Building2 },
+  { id: 3, label: "Bank & review", icon: Landmark },
+];
 const NAME_REGEX = /^[A-Za-z ]+$/;
 const MIN_NAME_LENGTH = 3;
 const MAX_NAME_LENGTH = 50;
 const MAX_EMAIL_LENGTH = 120;
 const MAX_AGENCY_NAME_LENGTH = 50;
+const MAX_LEGAL_NAME_LENGTH = 100;
 const MAX_BUSINESS_ADDRESS_LENGTH = 250;
 const MAX_CITY_LENGTH = 60;
 const MAX_BANK_NAME_LENGTH = 50;
-const MAX_ACCOUNT_HOLDER_NAME_LENGTH = 50;
+const MAX_ACCOUNT_HOLDER_NAME_LENGTH = 100;
 const PAN_REGEX = /^[A-Z]{5}[0-9]{4}[A-Z]$/;
 const GST_REGEX =
   /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/;
 const IFSC_REGEX = /^[A-Z]{4}0[A-Z0-9]{6}$/;
-const ALLOWED_PAN_DOCUMENT_TYPES = new Set([
+const MOBILE_REGEX = /^[6-9]\d{9}$/;
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const ALLOWED_DOCUMENT_TYPES = new Set([
   "application/pdf",
   "image/jpeg",
   "image/png",
   "image/webp",
 ]);
-const MAX_PAN_DOCUMENT_SIZE_BYTES = 5 * 1024 * 1024;
+const MAX_DOCUMENT_SIZE_BYTES = 5 * 1024 * 1024;
 
 function isApiFailure(err: unknown): err is ApiFailureResponse {
   return (
@@ -75,7 +101,9 @@ function isApiFailure(err: unknown): err is ApiFailureResponse {
 
 function getApiErrorMessage(err: unknown, fallback: string): string {
   if (isApiFailure(err)) {
-    const details = (err as ApiFailureResponse & { data?: Record<string, unknown> }).data;
+    const details = (
+      err as ApiFailureResponse & { data?: Record<string, unknown> }
+    ).data;
     if (details && typeof details === "object") {
       const firstFieldError = Object.values(details).find(
         (value) => typeof value === "string" && value.trim() !== "",
@@ -91,24 +119,105 @@ function getApiErrorMessage(err: unknown, fallback: string): string {
   return fallback;
 }
 
-interface AgentFormSnapshot {
+function normalizeMobileDigits(value: string): string {
+  let digits = value.replace(/\D/g, "");
+  if (digits.length === 12 && digits.startsWith("91")) digits = digits.slice(2);
+  if (digits.length === 11 && digits.startsWith("0")) digits = digits.slice(1);
+  return digits.slice(0, 10);
+}
+
+type AgencyTierValue =
+  | "DIAMOND"
+  | "PLATINUM"
+  | "GOLD"
+  | "SILVER"
+  | "BRONZE"
+  | "";
+
+function StepHeader({
+  icon: Icon,
+  title,
+  subtitle,
+  stepNum,
+  compact,
+}: {
+  icon: LucideIcon;
   title: string;
-  fullName: string;
-  email: string;
-  agencyName: string;
-  agencyTier: "DIAMOND" | "PLATINUM" | "GOLD" | "SILVER" | "BRONZE" | "";
-  panNumber: string;
-  panCardDocumentUrl: string;
-  gstNumber: string;
-  businessAddress: string;
-  city: string;
-  state: string;
-  pinCode: string;
-  accountHolderName: string;
-  accountNumber: string;
-  ifscCode: string;
-  bankName: string;
-  termsAccepted: boolean;
+  subtitle: string;
+  stepNum: number;
+  compact?: boolean;
+}) {
+  return (
+    <div
+      className={cn(
+        "flex shrink-0 items-start gap-3",
+        compact ? "mb-2" : "mb-4",
+      )}
+    >
+      <span
+        className={cn(
+          "flex shrink-0 items-center justify-center rounded-xl bg-[#2f3d95]/10 text-[#2f3d95]",
+          compact ? "h-8 w-8" : "h-10 w-10",
+        )}
+      >
+        <Icon className={compact ? "h-4 w-4" : "h-5 w-5"} />
+      </span>
+      <div className="min-w-0">
+        <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">
+          Step {stepNum} of 3
+        </p>
+        <h2
+          className={cn(
+            "font-semibold text-slate-900",
+            compact ? "text-sm" : "text-base",
+          )}
+        >
+          {title}
+        </h2>
+        {!compact ? (
+          <p className="text-xs text-slate-500">{subtitle}</p>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
+function AgencyPanel({
+  icon: Icon,
+  title,
+  description,
+  children,
+  className,
+}: {
+  icon: LucideIcon;
+  title: string;
+  description?: string;
+  children: ReactNode;
+  className?: string;
+}) {
+  return (
+    <section
+      className={cn(
+        "flex min-h-0 flex-col rounded-2xl border border-slate-200/80 bg-linear-to-b from-slate-50/90 to-white p-3 shadow-sm",
+        className,
+      )}
+    >
+      <div className="mb-2.5 flex items-start gap-2.5">
+        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#2f3d95]/10 text-[#2f3d95]">
+          <Icon className="h-3.5 w-3.5" strokeWidth={2.25} />
+        </div>
+        <div className="min-w-0 pt-0.5">
+          <h4 className="text-sm font-semibold text-slate-900">{title}</h4>
+          {description ? (
+            <p className="text-[11px] leading-snug text-slate-500">
+              {description}
+            </p>
+          ) : null}
+        </div>
+      </div>
+      <div className="flex min-h-0 flex-1 flex-col gap-2">{children}</div>
+    </section>
+  );
 }
 
 export default function CreateAgentPage() {
@@ -116,28 +225,53 @@ export default function CreateAgentPage() {
   const { onboardingId } = useParams<{ onboardingId: string }>();
   const isEditMode = Boolean(onboardingId);
   const { toast, showToast, hideToast } = useToast();
+  const { user } = useAuth();
+  const isSalesManager = (user?.roles ?? []).some(
+    (role) => role === "SALES_MANAGER",
+  );
+  const assignedStates = user?.states ?? [];
 
+  const [step, setStep] = useState<1 | 2 | 3>(1);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [loadingRecord, setLoadingRecord] = useState(isEditMode);
   const [fullNameError, setFullNameError] = useState<string | null>(null);
+  const [emailError, setEmailError] = useState<string | null>(null);
+  const [mobileError, setMobileError] = useState<string | null>(null);
   const [agencyNameError, setAgencyNameError] = useState<string | null>(null);
-  const [accountHolderNameError, setAccountHolderNameError] = useState<string | null>(null);
+  const [legalNameError, setLegalNameError] = useState<string | null>(null);
+  const [accountHolderNameError, setAccountHolderNameError] = useState<
+    string | null
+  >(null);
   const [bankNameError, setBankNameError] = useState<string | null>(null);
   const [panError, setPanError] = useState<string | null>(null);
   const [gstError, setGstError] = useState<string | null>(null);
+  const [gstDocumentError, setGstDocumentError] = useState<string | null>(null);
   const [panDocumentError, setPanDocumentError] = useState<string | null>(null);
+  const [chequeDocumentError, setChequeDocumentError] = useState<string | null>(
+    null,
+  );
   const [pinCodeError, setPinCodeError] = useState<string | null>(null);
-  const [accountNumberError, setAccountNumberError] = useState<string | null>(null);
+  const [accountNumberError, setAccountNumberError] = useState<string | null>(
+    null,
+  );
+  const [confirmAccountError, setConfirmAccountError] = useState<string | null>(
+    null,
+  );
   const [ifscError, setIfscError] = useState<string | null>(null);
+  const [statesError, setStatesError] = useState<string | null>(null);
 
   const [title, setTitle] = useState("Mr");
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
+  const [mobile, setMobile] = useState("");
   const [agencyName, setAgencyName] = useState("");
-  const [agencyTier, setAgencyTier] = useState<
-    "DIAMOND" | "PLATINUM" | "GOLD" | "SILVER" | "BRONZE" | ""
-  >("");
+  const [legalName, setLegalName] = useState("");
+  const [agencyTier, setAgencyTier] = useState<AgencyTierValue>("");
+  const [gstRegistrationType, setGstRegistrationType] =
+    useState<GstRegistrationType>("GST_REGISTERED");
   const [panNumber, setPanNumber] = useState("");
+  const [gstDocumentUrl, setGstDocumentUrl] = useState("");
+  const [gstFileLabel, setGstFileLabel] = useState<string | null>(null);
   const [panCardDocumentUrl, setPanCardDocumentUrl] = useState("");
   const [panFileLabel, setPanFileLabel] = useState<string | null>(null);
   const [gstNumber, setGstNumber] = useState("");
@@ -145,101 +279,103 @@ export default function CreateAgentPage() {
   const [city, setCity] = useState("");
   const [state, setState] = useState("");
   const [pinCode, setPinCode] = useState("");
-  const [accountHolderName, setAccountHolderName] = useState("");
+  const [opsSameAsRegistered, setOpsSameAsRegistered] = useState(true);
+  const [operationalAddress, setOperationalAddress] = useState("");
+  const [operationalCity, setOperationalCity] = useState("");
+  const [operationalState, setOperationalState] = useState("");
+  const [operationalPinCode, setOperationalPinCode] = useState("");
   const [accountNumber, setAccountNumber] = useState("");
+  const [confirmAccountNumber, setConfirmAccountNumber] = useState("");
   const [ifscCode, setIfscCode] = useState("");
   const [bankName, setBankName] = useState("");
+  const [cancelledChequeDocumentUrl, setCancelledChequeDocumentUrl] =
+    useState("");
+  const [chequeFileLabel, setChequeFileLabel] = useState<string | null>(null);
   const [termsAccepted, setTermsAccepted] = useState(false);
 
+  const [uploadingGst, setUploadingGst] = useState(false);
   const [uploadingPan, setUploadingPan] = useState(false);
+  const [uploadingCheque, setUploadingCheque] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [showSubmitSuccessModal, setShowSubmitSuccessModal] = useState(false);
   const [submitSuccessMessage, setSubmitSuccessMessage] = useState("");
   const [states, setStates] = useState<StateMasterItem[]>([]);
   const [loadingStates, setLoadingStates] = useState(false);
+  const [statesReloadKey, setStatesReloadKey] = useState(0);
+  const latestGstUrlRef = useRef("");
   const latestPanUrlRef = useRef("");
-  const initialSnapshotRef = useRef<AgentFormSnapshot>({
-    title: "Mr",
-    fullName: "",
-    email: "",
-    agencyName: "",
-    agencyTier: "",
-    panNumber: "",
-    panCardDocumentUrl: "",
-    gstNumber: "",
-    businessAddress: "",
-    city: "",
-    state: "",
-    pinCode: "",
-    accountHolderName: "",
-    accountNumber: "",
-    ifscCode: "",
-    bankName: "",
-    termsAccepted: false,
-  });
+  const latestChequeUrlRef = useRef("");
 
-  const getCurrentSnapshot = useCallback(
-    (): AgentFormSnapshot => ({
-      title,
-      fullName,
-      email,
-      agencyName,
-      agencyTier,
-      panNumber,
-      panCardDocumentUrl,
-      gstNumber,
-      businessAddress,
-      city,
-      state,
-      pinCode,
-      accountHolderName,
-      accountNumber,
-      ifscCode,
-      bankName,
-      termsAccepted,
-    }),
-    [
-      title,
-      fullName,
-      email,
-      agencyName,
-      agencyTier,
-      panNumber,
-      panCardDocumentUrl,
-      gstNumber,
-      businessAddress,
-      city,
-      state,
-      pinCode,
-      accountHolderName,
-      accountNumber,
-      ifscCode,
-      bankName,
-      termsAccepted,
-    ],
-  );
-
-  const isFormDirty =
-    JSON.stringify(getCurrentSnapshot()) !==
-    JSON.stringify(initialSnapshotRef.current);
-
+  useEffect(() => {
+    latestGstUrlRef.current = gstDocumentUrl;
+  }, [gstDocumentUrl]);
   useEffect(() => {
     latestPanUrlRef.current = panCardDocumentUrl;
   }, [panCardDocumentUrl]);
+  useEffect(() => {
+    latestChequeUrlRef.current = cancelledChequeDocumentUrl;
+  }, [cancelledChequeDocumentUrl]);
+
+  useEffect(() => {
+    if (gstRegistrationType !== "GST_REGISTERED") return;
+    const derived = extractPanFromGstin(gstNumber);
+    setPanNumber(derived && derived.length === 10 ? derived : "");
+    if (panError) setPanError(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [gstNumber, gstRegistrationType]);
 
   useEffect(() => {
     let cancelled = false;
     (async () => {
       setLoadingStates(true);
+      setStatesError(null);
       try {
         const stateList = await adminService.getStates();
         if (cancelled) return;
-        setStates((stateList || []).filter((item) => item.active));
-      } catch (err) {
+        let next = (stateList || []).filter((item) => item.active !== false);
+        if (isSalesManager && assignedStates.length > 0) {
+          const allowed = new Set(
+            assignedStates.map((s) => s.name.trim().toLowerCase()),
+          );
+          const scoped = next.filter((item) =>
+            allowed.has(item.name.trim().toLowerCase()),
+          );
+          next = scoped.length > 0 ? scoped : next;
+        }
+        if (next.length === 0 && assignedStates.length > 0) {
+          next = assignedStates.map((s) => ({
+            id: s.id,
+            name: s.name,
+            code: "",
+            country: "IN",
+            active: true,
+          }));
+        }
+        setStates(next);
+        if (next.length === 1 && !state) setState(next[0].name);
+        if (next.length === 0) {
+          setStatesError("Could not load states. Retry to continue.");
+        }
+      } catch {
         if (!cancelled) {
-          setStates([]);
-          const msg = isApiFailure(err) ? err.message : "Could not load states.";
-          showToast(msg, "error");
+          if (assignedStates.length > 0) {
+            setStates(
+              assignedStates.map((s) => ({
+                id: s.id,
+                name: s.name,
+                code: "",
+                country: "IN",
+                active: true,
+              })),
+            );
+            if (assignedStates.length === 1) setState(assignedStates[0].name);
+            setStatesError(null);
+          } else {
+            setStates([]);
+            setStatesError(
+              "States could not be loaded. Check your connection and retry.",
+            );
+          }
         }
       } finally {
         if (!cancelled) setLoadingStates(false);
@@ -248,33 +384,8 @@ export default function CreateAgentPage() {
     return () => {
       cancelled = true;
     };
-    // Run once on page mount; depending on showToast can retrigger on toast state updates.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  useEffect(() => {
-    if (!isEditMode) {
-      initialSnapshotRef.current = {
-        title: "Mr",
-        fullName: "",
-        email: "",
-        agencyName: "",
-        agencyTier: "",
-        panNumber: "",
-        panCardDocumentUrl: "",
-        gstNumber: "",
-        businessAddress: "",
-        city: "",
-        state: "",
-        pinCode: "",
-        accountHolderName: "",
-        accountNumber: "",
-        ifscCode: "",
-        bankName: "",
-        termsAccepted: false,
-      };
-    }
-  }, [isEditMode]);
+  }, [isSalesManager, assignedStates.length, statesReloadKey]);
 
   useEffect(() => {
     if (!onboardingId) {
@@ -297,51 +408,44 @@ export default function CreateAgentPage() {
         }
         setTitle(item.title || "Mr");
         setFullName(item.fullName);
-        setFullNameError(null);
         setEmail(item.email);
-        setAgencyName(item.agencyName);
-        setAgencyNameError(null);
+        setMobile(normalizeMobileDigits(item.mobile || ""));
+        setAgencyName(item.agencyName || "");
+        setLegalName(item.legalName || item.agencyName || "");
         setAgencyTier(item.agencyTier || "");
-        setPanNumber(item.panNumber);
-        setPanError(null);
-        setPanCardDocumentUrl(item.panCardDocumentUrl);
+        setGstRegistrationType(
+          item.gstRegistrationType ||
+            (item.gstNumber ? "GST_REGISTERED" : "GST_UNREGISTERED"),
+        );
+        setGstNumber(item.gstNumber || "");
+        setPanNumber(
+          extractPanFromGstin(item.gstNumber || "") || item.panNumber || "",
+        );
+        setGstDocumentUrl(item.gstDocumentUrl || "");
+        setGstFileLabel(item.gstDocumentUrl ? "Document on file" : null);
+        setPanCardDocumentUrl(item.panCardDocumentUrl || "");
         setPanFileLabel(item.panCardDocumentUrl ? "Document on file" : null);
-        setPanDocumentError(null);
-        setGstNumber(item.gstNumber);
-        setGstError(null);
-        setBusinessAddress(item.businessAddress);
-        setCity(item.city);
-        setState(item.state);
-        setPinCode(item.pinCode);
-        setPinCodeError(null);
-        setAccountHolderName(item.agencyName || item.accountHolderName);
-        setAccountHolderNameError(null);
-        setAccountNumber(item.accountNumber);
-        setAccountNumberError(null);
-        setIfscCode(item.ifscCode);
-        setIfscError(null);
-        setBankName(item.bankName);
-        setBankNameError(null);
-        setTermsAccepted(item.termsAccepted);
-        initialSnapshotRef.current = {
-          title: item.title || "Mr",
-          fullName: item.fullName,
-          email: item.email,
-          agencyName: item.agencyName,
-          agencyTier: item.agencyTier || "",
-          panNumber: item.panNumber,
-          panCardDocumentUrl: item.panCardDocumentUrl,
-          gstNumber: item.gstNumber,
-          businessAddress: item.businessAddress,
-          city: item.city,
-          state: item.state,
-          pinCode: item.pinCode,
-          accountHolderName: item.agencyName || item.accountHolderName,
-          accountNumber: item.accountNumber,
-          ifscCode: item.ifscCode,
-          bankName: item.bankName,
-          termsAccepted: item.termsAccepted,
-        };
+        setBusinessAddress(item.businessAddress || "");
+        setCity(item.city || "");
+        setState(item.state || "");
+        setPinCode(item.pinCode || "");
+        setOpsSameAsRegistered(
+          item.operationalAddressSameAsRegistered !== false,
+        );
+        setOperationalAddress(item.operationalAddress || "");
+        setOperationalCity(item.operationalCity || "");
+        setOperationalState(item.operationalState || "");
+        setOperationalPinCode(item.operationalPinCode || "");
+        setAccountNumber(item.accountNumber || "");
+        setConfirmAccountNumber(item.accountNumber || "");
+        setIfscCode(item.ifscCode || "");
+        setBankName(item.bankName || "");
+        setCancelledChequeDocumentUrl(item.cancelledChequeDocumentUrl || "");
+        setChequeFileLabel(
+          item.cancelledChequeDocumentUrl ? "Document on file" : null,
+        );
+        setTermsAccepted(Boolean(item.termsAccepted));
+        setStep(1);
       } catch (err) {
         if (!cancelled) {
           setLoadError(
@@ -357,203 +461,435 @@ export default function CreateAgentPage() {
     };
   }, [onboardingId]);
 
-  useEffect(() => {
-    const handleBeforeUnload = (event: BeforeUnloadEvent) => {
-      if (!isFormDirty || submitting) return;
-      event.preventDefault();
-      event.returnValue = "";
-    };
-    window.addEventListener("beforeunload", handleBeforeUnload);
-    return () => window.removeEventListener("beforeunload", handleBeforeUnload);
-  }, [isFormDirty, submitting]);
-
-  const handlePanFile = useCallback(
-    async (file: File | null) => {
+  const uploadDocument = useCallback(
+    async (file: File | null, kind: "gst" | "pan" | "cheque") => {
       if (!file) return;
-      if (!ALLOWED_PAN_DOCUMENT_TYPES.has(file.type)) {
+      if (!ALLOWED_DOCUMENT_TYPES.has(file.type)) {
         showToast("Only PDF, JPG, PNG, or WEBP files are allowed.", "error");
         return;
       }
-      if (file.size > MAX_PAN_DOCUMENT_SIZE_BYTES) {
+      if (file.size > MAX_DOCUMENT_SIZE_BYTES) {
         showToast("File size must be 5MB or less.", "error");
         return;
       }
-      setPanFileLabel(file.name);
-      setUploadingPan(true);
+      if (kind === "gst") {
+        setGstFileLabel(file.name);
+        setUploadingGst(true);
+      } else if (kind === "pan") {
+        setPanFileLabel(file.name);
+        setUploadingPan(true);
+      } else {
+        setChequeFileLabel(file.name);
+        setUploadingCheque(true);
+      }
       try {
         const res = await propertyService.uploadMedia({ media: file });
-        setPanCardDocumentUrl(res.fileUrl);
-        setPanDocumentError(null);
-        showToast("PAN document uploaded.", "success");
+        if (kind === "gst") {
+          setGstDocumentUrl(res.fileUrl);
+          setGstDocumentError(null);
+          showToast("GST document uploaded.", "success");
+        } else if (kind === "pan") {
+          setPanCardDocumentUrl(res.fileUrl);
+          setPanDocumentError(null);
+          showToast("PAN document uploaded.", "success");
+        } else {
+          setCancelledChequeDocumentUrl(res.fileUrl);
+          setChequeDocumentError(null);
+          showToast("Cancelled cheque uploaded.", "success");
+        }
       } catch (err) {
-        const msg = isApiFailure(err)
-          ? err.message
-          : "Upload failed. Try again.";
-        showToast(msg, "error");
-        setPanFileLabel(latestPanUrlRef.current ? "Document on file" : null);
+        showToast(
+          getApiErrorMessage(err, "Upload failed. Try again."),
+          "error",
+        );
+        if (kind === "gst") {
+          setGstFileLabel(latestGstUrlRef.current ? "Document on file" : null);
+        } else if (kind === "pan") {
+          setPanFileLabel(latestPanUrlRef.current ? "Document on file" : null);
+        } else {
+          setChequeFileLabel(
+            latestChequeUrlRef.current ? "Document on file" : null,
+          );
+        }
       } finally {
-        setUploadingPan(false);
+        if (kind === "gst") setUploadingGst(false);
+        else if (kind === "pan") setUploadingPan(false);
+        else setUploadingCheque(false);
       }
     },
     [showToast],
   );
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const fieldError = (message: string | null) =>
+    message ? (
+      <p className="mt-0.5 text-[11px] font-medium leading-tight text-rose-600">
+        {message}
+      </p>
+    ) : null;
+
+  const uploadRow = (
+    kind: "gst" | "pan" | "cheque",
+    opts: {
+      label: string;
+      url: string;
+      fileLabel: string | null;
+      uploading: boolean;
+      error: string | null;
+      compact?: boolean;
+    },
+  ) => (
+    <div>
+      <Label className="text-xs">
+        {opts.label}
+        <span className="ml-0.5 text-red-500">*</span>
+      </Label>
+      <div
+        className={cn(
+          "mt-1 flex items-center gap-2 rounded-lg border border-dashed px-2 py-1",
+          opts.compact ? "min-h-8" : "min-h-9 px-2.5 py-1.5",
+          opts.url
+            ? "border-emerald-300 bg-emerald-50/60"
+            : "border-slate-200 bg-slate-50/80",
+          opts.error && "border-rose-300 bg-rose-50/50",
+        )}
+      >
+        <label className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-md bg-white px-2 py-0.5 text-[11px] font-medium text-teal-800 ring-1 ring-teal-200 hover:bg-teal-50">
+          <Upload className="h-3 w-3" />
+          {opts.uploading ? "…" : opts.url ? "Replace" : "Upload"}
+          <input
+            type="file"
+            className="sr-only"
+            accept="image/jpeg,image/png,image/webp,application/pdf"
+            disabled={opts.uploading}
+            onChange={(ev) => {
+              const f = ev.target.files?.[0];
+              void uploadDocument(f ?? null, kind);
+              ev.target.value = "";
+            }}
+          />
+        </label>
+        {opts.uploading ? (
+          <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-teal-600" />
+        ) : opts.fileLabel ? (
+          <span className="flex min-w-0 items-center gap-1 truncate text-[11px] text-slate-600">
+            <FileCheck className="h-3 w-3 shrink-0 text-emerald-600" />
+            <span className="truncate">{opts.fileLabel}</span>
+          </span>
+        ) : (
+          <span className="truncate text-[11px] text-slate-400">
+            PDF / JPG / PNG · max 5MB
+          </span>
+        )}
+        {opts.url && !opts.uploading ? (
+          <a
+            href={opts.url}
+            target="_blank"
+            rel="noreferrer"
+            className="ml-auto shrink-0 text-[11px] font-medium text-teal-700 hover:underline"
+          >
+            Preview
+          </a>
+        ) : null}
+      </div>
+      {fieldError(opts.error)}
+    </div>
+  );
+
+  const validateStep1 = (): boolean => {
     const trimmedFullName = fullName.trim();
     if (
       trimmedFullName.length < MIN_NAME_LENGTH ||
-      trimmedFullName.length > MAX_NAME_LENGTH
+      trimmedFullName.length > MAX_NAME_LENGTH ||
+      !NAME_REGEX.test(trimmedFullName)
     ) {
-      const message = `Full name must be between ${MIN_NAME_LENGTH} and ${MAX_NAME_LENGTH} characters.`;
-      setFullNameError(message);
-      showToast(
-        message,
-        "error",
-      );
-      return;
-    }
-    if (!NAME_REGEX.test(trimmedFullName)) {
-      const message = "Full name can contain only letters and spaces.";
+      const message = "Enter a valid full name (letters/spaces, 3–50 chars).";
       setFullNameError(message);
       showToast(message, "error");
-      return;
+      return false;
     }
     setFullNameError(null);
-    if (email.trim().length > MAX_EMAIL_LENGTH) {
-      showToast(`Email cannot exceed ${MAX_EMAIL_LENGTH} characters.`, "error");
-      return;
+    if (!email.trim() || !EMAIL_REGEX.test(email.trim())) {
+      const message = "Enter a valid email address.";
+      setEmailError(message);
+      showToast(message, "error");
+      return false;
     }
-    if (agencyName.trim().length > MAX_AGENCY_NAME_LENGTH) {
-      showToast(
-        `Agency name cannot exceed ${MAX_AGENCY_NAME_LENGTH} characters.`,
-        "error",
-      );
-      return;
+    setEmailError(null);
+    const normalizedMobile = normalizeMobileDigits(mobile);
+    if (!MOBILE_REGEX.test(normalizedMobile)) {
+      const message = "Enter a valid 10-digit Indian mobile number.";
+      setMobileError(message);
+      showToast(message, "error");
+      return false;
     }
-    const trimmedAgencyName = agencyName.trim();
-    if (!NAME_REGEX.test(trimmedAgencyName)) {
-      const message = "Agency name can contain only letters and spaces.";
+    setMobileError(null);
+    return true;
+  };
+
+  const validateStep2 = (): boolean => {
+    if (states.length === 0) {
+      showToast("States are unavailable. Retry loading states first.", "error");
+      return false;
+    }
+    if (!agencyTier) {
+      showToast("Select an agency tier.", "error");
+      return false;
+    }
+    const trimmedTrade = agencyName.trim();
+    if (!trimmedTrade) {
+      const message = "Trade / agency name is required.";
       setAgencyNameError(message);
       showToast(message, "error");
-      return;
+      return false;
     }
     setAgencyNameError(null);
-    if (!agencyTier) {
-      showToast("Please select agency tier.", "error");
-      return;
-    }
-    if (businessAddress.trim().length > MAX_BUSINESS_ADDRESS_LENGTH) {
-      showToast(
-        `Business address cannot exceed ${MAX_BUSINESS_ADDRESS_LENGTH} characters.`,
-        "error",
-      );
-      return;
-    }
-    if (city.trim().length > MAX_CITY_LENGTH) {
-      showToast(`City cannot exceed ${MAX_CITY_LENGTH} characters.`, "error");
-      return;
-    }
-    if (bankName.trim().length > MAX_BANK_NAME_LENGTH) {
-      showToast(`Bank name cannot exceed ${MAX_BANK_NAME_LENGTH} characters.`, "error");
-      return;
-    }
-    const trimmedBankName = bankName.trim();
-    if (!NAME_REGEX.test(trimmedBankName)) {
-      const message = "Bank name can contain only letters and spaces.";
-      setBankNameError(message);
-      showToast(message, "error");
-      return;
-    }
-    setBankNameError(null);
-    if (!termsAccepted) {
-      showToast("Please accept the terms to continue.", "error");
-      return;
-    }
-    const normalizedPan = panNumber.trim().toUpperCase();
-    if (!PAN_REGEX.test(normalizedPan)) {
-      const message = "PAN format is invalid. Use format like ABCDE1234F.";
-      setPanError(message);
-      showToast(message, "error");
-      return;
-    }
-    setPanError(null);
-    const normalizedGst = gstNumber.trim().toUpperCase();
-    if (!GST_REGEX.test(normalizedGst)) {
-      const message =
-        "GST format is invalid. Use 15-character GSTIN like 09ABCDE1234F1Z5.";
-      setGstError(message);
-      showToast(message, "error");
-      return;
-    }
-    setGstError(null);
-    if (!gstinMatchesPan(normalizedGst, normalizedPan)) {
-      setPanError(GSTIN_PAN_MISMATCH_MESSAGE);
-      setGstError(GSTIN_PAN_MISMATCH_MESSAGE);
-      showToast(GSTIN_PAN_MISMATCH_MESSAGE, "error");
-      return;
-    }
-    if (!hasVerifiedLegalName(trimmedAgencyName)) {
+    const trimmedLegal = legalName.trim();
+    if (!hasVerifiedLegalName(trimmedLegal)) {
       const message = BANK_HOLDER_LEGAL_NAME_MISSING_MESSAGE;
-      setAgencyNameError(message);
+      setLegalNameError(message);
       showToast(message, "error");
-      return;
+      return false;
     }
-    // Holder is always verified agency legal name — never trust a client override.
-    const trimmedAccountHolderName = trimmedAgencyName;
-    setAccountHolderName(trimmedAccountHolderName);
-    setAccountHolderNameError(null);
-    const normalizedPinCode = pinCode.trim();
-    if (!/^\d{6}$/.test(normalizedPinCode)) {
+    setLegalNameError(null);
+
+    let normalizedPan = panNumber.trim().toUpperCase();
+    let normalizedGst = gstNumber.trim().toUpperCase();
+    if (gstRegistrationType === "GST_REGISTERED") {
+      if (!GST_REGEX.test(normalizedGst)) {
+        const message = "Enter a valid 15-character GSTIN.";
+        setGstError(message);
+        showToast(message, "error");
+        return false;
+      }
+      setGstError(null);
+      normalizedPan = extractPanFromGstin(normalizedGst)?.toUpperCase() || "";
+      if (!PAN_REGEX.test(normalizedPan)) {
+        const message = "Could not derive a valid PAN from GSTIN.";
+        setPanError(message);
+        showToast(message, "error");
+        return false;
+      }
+      setPanError(null);
+      if (!gstDocumentUrl) {
+        const message = "Upload GST documents first.";
+        setGstDocumentError(message);
+        showToast(message, "error");
+        return false;
+      }
+      setGstDocumentError(null);
+      setPanDocumentError(null);
+    } else {
+      normalizedGst = "";
+      if (!PAN_REGEX.test(normalizedPan)) {
+        const message = "Enter a valid PAN (e.g. ABCDE1234F).";
+        setPanError(message);
+        showToast(message, "error");
+        return false;
+      }
+      setPanError(null);
+      setGstError(null);
+      setGstDocumentError(null);
+      if (!panCardDocumentUrl) {
+        const message = "Upload PAN card document first.";
+        setPanDocumentError(message);
+        showToast(message, "error");
+        return false;
+      }
+      setPanDocumentError(null);
+    }
+
+    if (!businessAddress.trim() || !city.trim() || !state.trim()) {
+      showToast("Registered address, city and state are required.", "error");
+      return false;
+    }
+    if (!/^\d{6}$/.test(pinCode.trim())) {
       const message = "PIN code must be exactly 6 digits.";
       setPinCodeError(message);
       showToast(message, "error");
-      return;
+      return false;
     }
     setPinCodeError(null);
-    const normalizedAccountNumber = accountNumber.trim();
-    if (!/^\d{9,18}$/.test(normalizedAccountNumber)) {
+
+    if (!opsSameAsRegistered) {
+      if (
+        !operationalAddress.trim() ||
+        !operationalCity.trim() ||
+        !operationalState.trim() ||
+        !/^\d{6}$/.test(operationalPinCode.trim())
+      ) {
+        showToast(
+          "Complete operational address or mark it same as registered.",
+          "error",
+        );
+        return false;
+      }
+    }
+    return true;
+  };
+
+  const validateStep3 = (): boolean => {
+    if (!hasVerifiedLegalName(legalName)) {
+      const message = BANK_HOLDER_LEGAL_NAME_MISSING_MESSAGE;
+      setAccountHolderNameError(message);
+      showToast(message, "error");
+      return false;
+    }
+    setAccountHolderNameError(null);
+    const normalizedAccount = accountNumber.trim();
+    if (!/^\d{9,18}$/.test(normalizedAccount)) {
       const message = "Account number must be 9 to 18 digits.";
       setAccountNumberError(message);
       showToast(message, "error");
-      return;
+      return false;
     }
     setAccountNumberError(null);
+    if (confirmAccountNumber.trim() !== normalizedAccount) {
+      const message = "Account number and confirmation do not match.";
+      setConfirmAccountError(message);
+      showToast(message, "error");
+      return false;
+    }
+    setConfirmAccountError(null);
     const normalizedIfsc = ifscCode.trim().toUpperCase();
     if (!IFSC_REGEX.test(normalizedIfsc)) {
-      const message = "IFSC format is invalid. Use format like HDFC0001234.";
+      const message =
+        "IFSC must be 11 characters: 4 letters + 0 + 6 alphanumeric.";
       setIfscError(message);
       showToast(message, "error");
-      return;
+      return false;
     }
     setIfscError(null);
-    if (!panCardDocumentUrl) {
-      const message = "Upload a PAN card image or PDF first.";
-      setPanDocumentError(message);
+    const trimmedBankName = bankName.trim();
+    if (
+      !trimmedBankName ||
+      trimmedBankName.length > MAX_BANK_NAME_LENGTH ||
+      !NAME_REGEX.test(trimmedBankName)
+    ) {
+      const message = "Enter a valid bank name (letters/spaces).";
+      setBankNameError(message);
       showToast(message, "error");
+      return false;
+    }
+    setBankNameError(null);
+    if (!cancelledChequeDocumentUrl) {
+      const message = "Upload a cancelled cheque first.";
+      setChequeDocumentError(message);
+      showToast(message, "error");
+      return false;
+    }
+    setChequeDocumentError(null);
+    if (!termsAccepted) {
+      showToast("Confirm the information is accurate before submitting.", "error");
+      return false;
+    }
+    return true;
+  };
+
+  const goNext = () => {
+    if (step === 1) {
+      if (!validateStep1()) return;
+      setStep(2);
       return;
     }
-    setPanDocumentError(null);
+    if (step === 2) {
+      if (uploadingGst || uploadingPan) {
+        showToast("Wait for document upload to finish.", "error");
+        return;
+      }
+      if (!validateStep2()) return;
+      setStep(3);
+    }
+  };
+
+  const goPrev = () => {
+    if (step > 1) setStep((step - 1) as 1 | 2 | 3);
+  };
+
+  const canSubmit =
+    termsAccepted &&
+    !loadingStates &&
+    states.length > 0 &&
+    !uploadingGst &&
+    !uploadingPan &&
+    !uploadingCheque &&
+    !submitting &&
+    !loadingRecord;
+
+  const handleSubmit = async () => {
+    if (submitting) return;
+    if (!validateStep1()) {
+      setStep(1);
+      return;
+    }
+    if (!validateStep2()) {
+      setStep(2);
+      return;
+    }
+    if (!validateStep3()) return;
+
+    const trimmedFullName = fullName.trim();
+    const normalizedMobile = normalizeMobileDigits(mobile);
+    const trimmedTrade = agencyName.trim();
+    const trimmedLegal = legalName.trim();
+    let normalizedPan = panNumber.trim().toUpperCase();
+    let normalizedGst = gstNumber.trim().toUpperCase();
+    if (gstRegistrationType === "GST_REGISTERED") {
+      normalizedPan = extractPanFromGstin(normalizedGst)?.toUpperCase() || "";
+    } else {
+      normalizedGst = "";
+    }
+    const normalizedAccount = accountNumber.trim();
+    const normalizedIfsc = ifscCode.trim().toUpperCase();
+    const trimmedBankName = bankName.trim();
+
     setSubmitting(true);
     const payload = {
       title,
       fullName: trimmedFullName,
       email: email.trim(),
-      agencyName: trimmedAgencyName,
-      agencyTier,
+      mobile: normalizedMobile,
+      agencyName: trimmedTrade,
+      legalName: trimmedLegal,
+      agencyTier: agencyTier as
+        | "DIAMOND"
+        | "PLATINUM"
+        | "GOLD"
+        | "SILVER"
+        | "BRONZE",
       panNumber: normalizedPan,
-      panCardDocumentUrl,
-      gstNumber: normalizedGst,
+      panCardDocumentUrl:
+        gstRegistrationType === "GST_UNREGISTERED"
+          ? panCardDocumentUrl
+          : undefined,
+      gstRegistrationType,
+      gstNumber:
+        gstRegistrationType === "GST_REGISTERED" ? normalizedGst : undefined,
+      gstDocumentUrl:
+        gstRegistrationType === "GST_REGISTERED" ? gstDocumentUrl : undefined,
       businessAddress: businessAddress.trim(),
       city: city.trim(),
       state: state.trim(),
-      pinCode: normalizedPinCode,
-      accountHolderName: trimmedAccountHolderName,
-      accountNumber: normalizedAccountNumber,
+      pinCode: pinCode.trim(),
+      operationalAddressSameAsRegistered: opsSameAsRegistered,
+      operationalAddress: opsSameAsRegistered
+        ? businessAddress.trim()
+        : operationalAddress.trim(),
+      operationalCity: opsSameAsRegistered ? city.trim() : operationalCity.trim(),
+      operationalState: opsSameAsRegistered
+        ? state.trim()
+        : operationalState.trim(),
+      operationalPinCode: opsSameAsRegistered
+        ? pinCode.trim()
+        : operationalPinCode.trim(),
+      accountHolderName: trimmedLegal,
+      accountNumber: normalizedAccount,
+      confirmAccountNumber: normalizedAccount,
       ifscCode: normalizedIfsc,
       bankName: trimmedBankName,
-      termsAccepted,
+      cancelledChequeDocumentUrl,
+      termsAccepted: true,
     };
+
     try {
       if (isEditMode && onboardingId) {
         await adminService.updateTravelAgentOnboarding(onboardingId, payload);
@@ -564,42 +900,87 @@ export default function CreateAgentPage() {
       }
       setShowSubmitSuccessModal(true);
     } catch (err) {
-      const msg = getApiErrorMessage(err, "Could not submit onboarding.");
-      showToast(msg, "error");
+      showToast(getApiErrorMessage(err, "Could not submit onboarding."), "error");
     } finally {
       setSubmitting(false);
     }
   };
 
   return (
-    <div className="min-h-screen bg-linear-to-b from-slate-50 via-white to-emerald-50/40 pb-12">
+    <div className="flex h-[calc(100dvh-4rem)] min-h-0 flex-col overflow-hidden bg-slate-50/80">
       <Toast
         message={toast.message}
         type={toast.type}
         isVisible={toast.isVisible}
         onClose={hideToast}
       />
-      <div className="max-w-3xl mx-auto px-4 sm:px-6 pt-8 pb-4">
-        <Link
-          to={ROUTES.AGENTS.LIST}
-          className="inline-flex items-center gap-2 text-sm font-medium text-emerald-700 hover:text-emerald-900 mb-6"
-        >
-          <ArrowLeft className="h-4 w-4" />
-          Back to agents
-        </Link>
+
+      <div className="mx-auto flex min-h-0 w-full max-w-5xl flex-1 flex-col overflow-hidden px-3 py-3 sm:px-4">
+        <div className="mb-3 flex shrink-0 flex-wrap items-center justify-between gap-2">
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
+            <Link
+              to={ROUTES.AGENTS.LIST}
+              className="-ml-1 inline-flex h-8 items-center gap-1.5 rounded-md px-2 text-xs font-medium text-slate-500 hover:bg-[#2f3d95]/5 hover:text-[#2f3d95]"
+            >
+              <ArrowLeft className="h-4 w-4" />
+              Agents
+            </Link>
+            <h1 className="text-sm font-semibold text-gray-900">
+              {isEditMode ? "Update agent onboarding" : "Add travel agent"}
+            </h1>
+          </div>
+          <nav
+            className="flex min-w-0 flex-wrap gap-1"
+            aria-label="Onboarding steps"
+          >
+            {STEPS.map((s) => {
+              const Icon = s.icon;
+              const active = step === s.id;
+              const done = step > s.id;
+              return (
+                <button
+                  key={s.id}
+                  type="button"
+                  onClick={() => {
+                    if (done || active) setStep(s.id);
+                  }}
+                  className={cn(
+                    "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium transition-colors",
+                    active &&
+                      "border-[#2f3d95] bg-[#2f3d95] text-white shadow-sm",
+                    done &&
+                      !active &&
+                      "border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100",
+                    !active &&
+                      !done &&
+                      "cursor-default border-slate-200 bg-white text-slate-500",
+                  )}
+                >
+                  {done ? (
+                    <CheckCircle2 className="h-3 w-3" />
+                  ) : (
+                    <Icon className="h-3 w-3" />
+                  )}
+                  {s.label}
+                </button>
+              );
+            })}
+          </nav>
+        </div>
 
         {loadingRecord && (
-          <div className="rounded-2xl border border-gray-200 bg-white p-12 text-center text-gray-600 text-sm">
+          <div className="flex flex-1 items-center justify-center text-sm text-slate-500">
+            <Loader2 className="mr-2 h-4 w-4 animate-spin" />
             Loading application…
           </div>
         )}
 
         {!loadingRecord && loadError && (
-          <div className="rounded-2xl border border-amber-200 bg-amber-50 p-6 text-sm text-amber-900 mb-6">
+          <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
             <p className="font-medium">{loadError}</p>
             <Link
               to={ROUTES.AGENTS.LIST}
-              className="mt-4 inline-block text-emerald-700 font-medium hover:underline"
+              className="mt-2 inline-block font-medium text-emerald-700 hover:underline"
             >
               Return to agents list
             </Link>
@@ -607,33 +988,24 @@ export default function CreateAgentPage() {
         )}
 
         {!loadingRecord && !loadError && (
-          <>
-            <div className="flex items-start gap-3 mb-8">
-              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-linear-to-br from-emerald-600 to-teal-700 text-white shadow-lg shadow-emerald-600/20">
-                <User className="h-6 w-6" />
-              </div>
-              <div>
-                <h1 className="text-2xl font-bold text-gray-900">
-                  {isEditMode ? "Update agent onboarding" : "Add travel agent"}
-                </h1>
-                <p className="text-sm text-gray-500 mt-1">
-                  {isEditMode
-                    ? "Correct the details below and save to resubmit after rejection."
-                    : "Complete KYC and bank details. Upload a clear PAN document."}
-                </p>
-              </div>
-            </div>
-
-            <form onSubmit={handleSubmit} className="space-y-8">
-              <section className="rounded-2xl border border-blue-100 bg-white p-6 shadow-sm">
-                <h2 className="flex items-center gap-2 text-base font-semibold text-blue-900 mb-4">
-                  <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-blue-100 text-blue-700">
-                    <User className="h-4 w-4" />
-                  </span>
-                  Personal
-                </h2>
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <div className="sm:col-span-1">
+          <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+            <div
+              className={cn(
+                "min-h-0 flex-1 px-4 py-3 sm:px-5",
+                step === 2
+                  ? "flex flex-col overflow-hidden"
+                  : "overflow-y-auto",
+              )}
+            >
+              {step === 1 && (
+                <div className="mx-auto max-w-2xl">
+                  <StepHeader
+                    icon={User}
+                    title="Personal details"
+                    subtitle="Contact person for this travel agent application."
+                    stepNum={1}
+                  />
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <Select
                       label="Title"
                       required
@@ -642,509 +1014,758 @@ export default function CreateAgentPage() {
                       options={TITLE_OPTIONS}
                       placeholder="Title"
                     />
-                  </div>
-                  <div className="sm:col-span-1">
-                    <Label htmlFor="fullName">
-                      Full name<span className="ml-1 text-red-500">*</span>
-                    </Label>
-                    <Input
-                      id="fullName"
-                      required
-                      value={fullName}
-                      onChange={(e) => {
-                        setFullName(e.target.value);
-                        if (fullNameError) setFullNameError(null);
-                      }}
-                      placeholder="As per PAN"
-                      maxLength={MAX_NAME_LENGTH}
-                      className={cn(
-                        "mt-1",
-                        fullNameError && "border-rose-400 focus-visible:ring-rose-500",
-                      )}
-                    />
-                    {fullNameError && (
-                      <p className="mt-1 text-xs font-medium text-rose-600">
-                        {fullNameError}
-                      </p>
-                    )}
-                  </div>
-                  <div className="sm:col-span-2">
-                    <Label htmlFor="email">
-                      Email<span className="ml-1 text-red-500">*</span>
-                    </Label>
-                    <Input
-                      id="email"
-                      type="email"
-                      required
-                      value={email}
-                      onChange={(e) => setEmail(e.target.value)}
-                      placeholder="agent@agency.com"
-                      maxLength={MAX_EMAIL_LENGTH}
-                      className="mt-1"
-                    />
-                  </div>
-                </div>
-              </section>
-
-              <section className="rounded-2xl border border-teal-100 bg-white p-6 shadow-sm">
-                <h2 className="flex items-center gap-2 text-base font-semibold text-teal-900 mb-4">
-                  <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-teal-100 text-teal-700">
-                    <Building2 className="h-4 w-4" />
-                  </span>
-                  Agency & PAN
-                </h2>
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <div className="sm:col-span-2">
-                    <Label htmlFor="agencyName">
-                      Agency name<span className="ml-1 text-red-500">*</span>
-                    </Label>
-                    <Input
-                      id="agencyName"
-                      required
-                      value={agencyName}
-                      onChange={(e) => {
-                        const next = e.target.value;
-                        setAgencyName(next);
-                        setAccountHolderName(next);
-                        if (agencyNameError) setAgencyNameError(null);
-                        if (accountHolderNameError) setAccountHolderNameError(null);
-                      }}
-                      maxLength={MAX_AGENCY_NAME_LENGTH}
-                      className={cn(
-                        "mt-1",
-                        agencyNameError &&
-                          "border-rose-400 focus-visible:ring-rose-500",
-                      )}
-                    />
-                    {agencyNameError && (
-                      <p className="mt-1 text-xs font-medium text-rose-600">
-                        {agencyNameError}
-                      </p>
-                    )}
-                  </div>
-                  <div>
-                    <Select
-                      label="Agency tier"
-                      required
-                      value={agencyTier}
-                      onChange={(e) =>
-                        setAgencyTier(
-                          e.target.value as
-                            | "DIAMOND"
-                            | "PLATINUM"
-                            | "GOLD"
-                            | "SILVER"
-                            | "BRONZE"
-                            | "",
-                        )
-                      }
-                      options={AGENCY_TIER_OPTIONS}
-                      placeholder="Select agency tier"
-                    />
-                  </div>
-                  <div>
-                    <Label htmlFor="panNumber">
-                      PAN number<span className="ml-1 text-red-500">*</span>
-                    </Label>
-                    <Input
-                      id="panNumber"
-                      required
-                      value={panNumber}
-                      onChange={(e) => {
-                        setPanNumber(e.target.value.toUpperCase());
-                        if (panError) setPanError(null);
-                        if (gstError === GSTIN_PAN_MISMATCH_MESSAGE) setGstError(null);
-                      }}
-                      placeholder="ABCDE1234F"
-                      maxLength={10}
-                      className={cn(
-                        "mt-1 font-mono uppercase",
-                        (panError ||
-                          (gstNumber.length === 15 &&
-                            panNumber.length === 10 &&
-                            !gstinMatchesPan(gstNumber, panNumber))) &&
-                          "border-rose-400 focus-visible:ring-rose-500",
-                      )}
-                    />
-                    {panError ? (
-                      <p className="mt-1 text-xs font-medium text-rose-600">
-                        {panError}
-                      </p>
-                    ) : gstNumber.length === 15 &&
-                      panNumber.length === 10 &&
-                      !gstinMatchesPan(gstNumber, panNumber) ? (
-                      <p className="mt-1 text-xs font-medium text-rose-600">
-                        {GSTIN_PAN_MISMATCH_MESSAGE}
-                      </p>
-                    ) : (
-                      <p className="mt-1 text-xs text-gray-500">
-                        Must match characters 3–12 of GSTIN
-                      </p>
-                    )}
-                  </div>
-                  <div>
-                    <Label htmlFor="gstNumber">
-                      GST number<span className="ml-1 text-red-500">*</span>
-                    </Label>
-                    <Input
-                      id="gstNumber"
-                      required
-                      value={gstNumber}
-                      onChange={(e) => {
-                        setGstNumber(e.target.value.toUpperCase());
-                        if (gstError) setGstError(null);
-                        if (panError === GSTIN_PAN_MISMATCH_MESSAGE) setPanError(null);
-                      }}
-                      placeholder="09ABCDE1234F1Z5"
-                      maxLength={15}
-                      className={cn(
-                        "mt-1 font-mono uppercase",
-                        (gstError ||
-                          (gstNumber.length === 15 &&
-                            panNumber.length === 10 &&
-                            !gstinMatchesPan(gstNumber, panNumber))) &&
-                          "border-rose-400 focus-visible:ring-rose-500",
-                      )}
-                    />
-                    {gstError ? (
-                      <p className="mt-1 text-xs font-medium text-rose-600">
-                        {gstError}
-                      </p>
-                    ) : gstNumber.length === 15 &&
-                      panNumber.length === 10 &&
-                      !gstinMatchesPan(gstNumber, panNumber) ? (
-                      <p className="mt-1 text-xs font-medium text-rose-600">
-                        {GSTIN_PAN_MISMATCH_MESSAGE}
-                      </p>
-                    ) : null}
-                  </div>
-                  <div className="sm:col-span-2">
-                    <Label>
-                      PAN card document<span className="ml-1 text-red-500">*</span>
-                    </Label>
-                    <p className="text-xs text-gray-500 mt-0.5 mb-2">
-                      Upload a clear photo or PDF of the PAN card. The file is
-                      uploaded securely and linked to this application.
-                    </p>
-                    <div
-                      className={cn(
-                        "flex flex-wrap items-center gap-3 rounded-xl border-2 border-dashed p-4 transition-colors",
-                        panCardDocumentUrl
-                          ? "border-emerald-300 bg-emerald-50/50"
-                          : "border-gray-200 bg-gray-50/50 hover:border-teal-300",
-                        panDocumentError && "border-rose-300 bg-rose-50/40",
-                      )}
-                    >
-                      <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg bg-white px-4 py-2 text-sm font-medium text-teal-800 shadow-sm ring-1 ring-teal-200 hover:bg-teal-50">
-                        <Upload className="h-4 w-4" />
-                        {uploadingPan ? "Uploading…" : "Choose file"}
-                        <input
-                          type="file"
-                          className="sr-only"
-                          accept="image/jpeg,image/png,image/webp,application/pdf"
-                          disabled={uploadingPan}
-                          onChange={(ev) => {
-                            const f = ev.target.files?.[0];
-                            void handlePanFile(f ?? null);
-                            ev.target.value = "";
-                          }}
-                        />
-                      </label>
-                      {uploadingPan && (
-                        <Loader2 className="h-5 w-5 animate-spin text-teal-600" />
-                      )}
-                      {panFileLabel && !uploadingPan && (
-                        <span className="text-sm text-gray-600 flex items-center gap-1.5">
-                          <FileCheck className="h-4 w-4 text-emerald-600" />
-                          {panFileLabel}
-                        </span>
-                      )}
-                      {panCardDocumentUrl && !uploadingPan && (
-                        <span className="text-xs text-emerald-700 font-medium">
-                          Ready to submit
-                        </span>
-                      )}
-                    </div>
-                    {panDocumentError && (
-                      <p className="mt-2 text-xs font-medium text-rose-600">
-                        {panDocumentError}
-                      </p>
-                    )}
-                  </div>
-                  <div className="sm:col-span-2">
-                    <Label htmlFor="businessAddress">
-                      Business address<span className="ml-1 text-red-500">*</span>
-                    </Label>
-                    <Input
-                      id="businessAddress"
-                      required
-                      value={businessAddress}
-                      onChange={(e) => setBusinessAddress(e.target.value)}
-                      maxLength={MAX_BUSINESS_ADDRESS_LENGTH}
-                      className="mt-1"
-                    />
-                  </div>
-                  <div>
-                    <Label htmlFor="city">
-                      City<span className="ml-1 text-red-500">*</span>
-                    </Label>
-                    <Input
-                      id="city"
-                      required
-                      value={city}
-                      onChange={(e) => setCity(e.target.value)}
-                      maxLength={MAX_CITY_LENGTH}
-                      className="mt-1"
-                    />
-                  </div>
-                  <div>
-                    <Select
-                      label="State"
-                      required
-                      value={state}
-                      onChange={(e) => setState(e.target.value)}
-                      options={
-                        loadingStates
-                          ? [{ value: "", label: "Loading states..." }]
-                          : states.length > 0
-                            ? states.map((item) => ({
-                                value: item.name,
-                                label: item.name,
-                              }))
-                            : [{ value: "", label: "No states available" }]
-                      }
-                      placeholder="Select state"
-                      disabled={loadingStates || states.length === 0}
-                    />
-                  </div>
-                  <div>
-                    <Label htmlFor="pinCode">
-                      PIN code<span className="ml-1 text-red-500">*</span>
-                    </Label>
-                    <Input
-                      id="pinCode"
-                      required
-                      value={pinCode}
-                      onChange={(e) =>
-                        {
-                          setPinCode(
-                            e.target.value.replace(/\D/g, "").slice(0, 6),
-                          );
-                          if (pinCodeError) setPinCodeError(null);
-                        }
-                      }
-                      placeholder="201309"
-                      className={cn(
-                        "mt-1",
-                        pinCodeError && "border-rose-400 focus-visible:ring-rose-500",
-                      )}
-                    />
-                    {pinCodeError && (
-                      <p className="mt-1 text-xs font-medium text-rose-600">
-                        {pinCodeError}
-                      </p>
-                    )}
-                  </div>
-                </div>
-              </section>
-
-              <section className="rounded-2xl border border-indigo-100 bg-white p-6 shadow-sm">
-                <h2 className="flex items-center gap-2 text-base font-semibold text-indigo-900 mb-4">
-                  <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-indigo-100 text-indigo-700">
-                    <Landmark className="h-4 w-4" />
-                  </span>
-                  Bank account
-                </h2>
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <div className="sm:col-span-2">
-                    <Label htmlFor="verifiedLegalName">Verified legal name</Label>
-                    <Input
-                      id="verifiedLegalName"
-                      value={agencyName}
-                      readOnly
-                      className="mt-1 bg-slate-50 text-slate-700"
-                    />
-                    <p className="mt-1 text-xs text-gray-500">
-                      From agency name / GST-PAN details (read-only)
-                    </p>
-                  </div>
-                  <div className="sm:col-span-2">
-                    <Label htmlFor="accountHolderName">
-                      Account holder name
-                      <span className="ml-1 text-red-500">*</span>
-                    </Label>
-                    <div className="relative mt-1">
+                    <div>
+                      <Label htmlFor="fullName" className="text-xs">
+                        Full name<span className="ml-0.5 text-red-500">*</span>
+                      </Label>
                       <Input
-                        id="accountHolderName"
+                        id="fullName"
                         required
-                        value={
-                          hasVerifiedLegalName(agencyName) ? agencyName : accountHolderName
-                        }
-                        readOnly
-                        disabled
-                        aria-readonly="true"
-                        maxLength={MAX_ACCOUNT_HOLDER_NAME_LENGTH}
+                        value={fullName}
+                        onChange={(e) => {
+                          setFullName(e.target.value);
+                          if (fullNameError) setFullNameError(null);
+                        }}
+                        maxLength={MAX_NAME_LENGTH}
                         className={cn(
-                          "bg-slate-50 pr-9 text-slate-700",
-                          (accountHolderNameError || !hasVerifiedLegalName(agencyName)) &&
-                            "border-rose-400 focus-visible:ring-rose-500",
+                          "mt-1 h-9",
+                          fullNameError && "border-rose-400",
                         )}
                       />
-                      <Lock
-                        className="pointer-events-none absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400"
-                        aria-hidden
-                      />
+                      {fieldError(fullNameError)}
                     </div>
-                    {accountHolderNameError ? (
-                      <p className="mt-1 text-xs font-medium text-rose-600">
-                        {accountHolderNameError}
-                      </p>
-                    ) : !hasVerifiedLegalName(agencyName) ? (
-                      <p className="mt-1 text-xs font-medium text-rose-600">
-                        {BANK_HOLDER_LEGAL_NAME_MISSING_MESSAGE}
-                      </p>
-                    ) : (
-                      <p className="mt-1 flex items-start gap-1.5 text-xs font-medium text-slate-600">
-                        <Lock className="mt-px h-3 w-3 shrink-0" aria-hidden />
-                        Automatically populated from verified agency legal name. Editing is not
-                        allowed.
-                      </p>
-                    )}
-                  </div>
-                  <div className="sm:col-span-2">
-                    <Label htmlFor="accountNumber">
-                      Account number<span className="ml-1 text-red-500">*</span>
-                    </Label>
-                    <Input
-                      id="accountNumber"
-                      required
-                      value={accountNumber}
-                      onChange={(e) => {
-                        setAccountNumber(e.target.value.replace(/\D/g, "").slice(0, 18));
-                        if (accountNumberError) setAccountNumberError(null);
-                      }}
-                      maxLength={18}
-                      className={cn(
-                        "mt-1 font-mono",
-                        accountNumberError && "border-rose-400 focus-visible:ring-rose-500",
-                      )}
-                    />
-                    {accountNumberError && (
-                      <p className="mt-1 text-xs font-medium text-rose-600">
-                        {accountNumberError}
-                      </p>
-                    )}
-                  </div>
-                  <div>
-                    <Label htmlFor="ifscCode">
-                      IFSC<span className="ml-1 text-red-500">*</span>
-                    </Label>
-                    <Input
-                      id="ifscCode"
-                      required
-                      value={ifscCode}
-                      onChange={(e) => {
-                        setIfscCode(e.target.value.toUpperCase());
-                        if (ifscError) setIfscError(null);
-                      }}
-                      placeholder="HDFC0001234"
-                      maxLength={11}
-                      className={cn(
-                        "mt-1 font-mono uppercase",
-                        ifscError && "border-rose-400 focus-visible:ring-rose-500",
-                      )}
-                    />
-                    {ifscError && (
-                      <p className="mt-1 text-xs font-medium text-rose-600">
-                        {ifscError}
-                      </p>
-                    )}
-                  </div>
-                  <div>
-                    <Label htmlFor="bankName">
-                      Bank name<span className="ml-1 text-red-500">*</span>
-                    </Label>
-                    <Input
-                      id="bankName"
-                      required
-                      value={bankName}
-                      onChange={(e) => {
-                        setBankName(e.target.value);
-                        if (bankNameError) setBankNameError(null);
-                      }}
-                      maxLength={MAX_BANK_NAME_LENGTH}
-                      className={cn(
-                        "mt-1",
-                        bankNameError &&
-                          "border-rose-400 focus-visible:ring-rose-500",
-                      )}
-                    />
-                    {bankNameError && (
-                      <p className="mt-1 text-xs font-medium text-rose-600">
-                        {bankNameError}
-                      </p>
-                    )}
+                    <div className="sm:col-span-2">
+                      <Label htmlFor="email" className="text-xs">
+                        Email<span className="ml-0.5 text-red-500">*</span>
+                      </Label>
+                      <Input
+                        id="email"
+                        type="email"
+                        required
+                        value={email}
+                        onChange={(e) => {
+                          setEmail(e.target.value);
+                          if (emailError) setEmailError(null);
+                        }}
+                        maxLength={MAX_EMAIL_LENGTH}
+                        className={cn(
+                          "mt-1 h-9",
+                          emailError && "border-rose-400",
+                        )}
+                      />
+                      {fieldError(emailError)}
+                    </div>
+                    <div className="sm:col-span-2">
+                      <Label htmlFor="mobile" className="text-xs">
+                        Mobile (+91)
+                        <span className="ml-0.5 text-red-500">*</span>
+                      </Label>
+                      <div className="mt-1 flex items-center gap-2">
+                        <span className="rounded-md border border-slate-200 bg-slate-50 px-2.5 py-2 text-xs text-slate-600">
+                          +91
+                        </span>
+                        <Input
+                          id="mobile"
+                          required
+                          value={mobile}
+                          onChange={(e) => {
+                            setMobile(normalizeMobileDigits(e.target.value));
+                            if (mobileError) setMobileError(null);
+                          }}
+                          placeholder="9876543210"
+                          maxLength={10}
+                          className={cn(
+                            "h-9 font-mono",
+                            mobileError && "border-rose-400",
+                          )}
+                        />
+                      </div>
+                      {fieldError(mobileError)}
+                    </div>
                   </div>
                 </div>
-              </section>
+              )}
 
-              <div className="rounded-2xl border border-gray-200 bg-gray-50/80 p-5 flex gap-3 items-start">
-                <input
-                  id="terms"
-                  type="checkbox"
-                  checked={termsAccepted}
-                  onChange={(e) => setTermsAccepted(e.target.checked)}
-                  className="mt-1 h-4 w-4 rounded border-gray-300 text-emerald-600 focus:ring-emerald-500"
-                />
-                <label
-                  htmlFor="terms"
-                  className="text-sm text-gray-700 cursor-pointer"
-                >
-                  <span className="inline-flex items-center gap-1.5 font-medium text-gray-900">
-                    <ShieldCheck className="h-4 w-4 text-emerald-600" />
-                    Terms & declarations
-                  </span>
-                  <span className="block text-gray-600 mt-1">
-                    I confirm the information is accurate and the agent has
-                    agreed to platform terms.
-                  </span>
-                </label>
-              </div>
+              {step === 2 && (
+                <div className="flex h-full min-h-0 flex-col">
+                  <StepHeader
+                    icon={Building2}
+                    title="Agency & GST"
+                    subtitle="Legal identity, tax registration, and business addresses."
+                    stepNum={2}
+                    compact
+                  />
+                  <div className="grid min-h-0 flex-1 gap-3 lg:grid-cols-2">
+                    <AgencyPanel
+                      icon={IdCard}
+                      title="Identity & tax"
+                      description="Legal name, trade name, and GST credentials."
+                    >
+                      <div>
+                        <Label className="text-xs">
+                          GST registration
+                          <span className="ml-0.5 text-red-500">*</span>
+                        </Label>
+                        <div className="mt-1 grid grid-cols-2 gap-1 rounded-lg border border-slate-200 bg-slate-100/80 p-0.5">
+                          {GST_TYPE_OPTIONS.map((opt) => {
+                            const active = gstRegistrationType === opt.value;
+                            return (
+                              <button
+                                key={opt.value}
+                                type="button"
+                                onClick={() => {
+                                  const next =
+                                    opt.value as GstRegistrationType;
+                                  setGstRegistrationType(next);
+                                  setGstError(null);
+                                  setPanError(null);
+                                  setGstDocumentError(null);
+                                  setPanDocumentError(null);
+                                  if (next === "GST_UNREGISTERED") {
+                                    setGstNumber("");
+                                    setGstDocumentUrl("");
+                                    setGstFileLabel(null);
+                                  } else {
+                                    setPanCardDocumentUrl("");
+                                    setPanFileLabel(null);
+                                  }
+                                }}
+                                className={cn(
+                                  "rounded-md px-2 py-1.5 text-[11px] font-semibold transition-colors",
+                                  active
+                                    ? "bg-white text-[#2f3d95] shadow-sm"
+                                    : "text-slate-500 hover:text-slate-700",
+                                )}
+                              >
+                                {opt.label}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                      <div>
+                        <Label htmlFor="legalName" className="text-xs">
+                          Legal name
+                          <span className="ml-0.5 text-red-500">*</span>
+                        </Label>
+                        <Input
+                          id="legalName"
+                          required
+                          value={legalName}
+                          onChange={(e) => {
+                            setLegalName(e.target.value);
+                            if (legalNameError) setLegalNameError(null);
+                            if (accountHolderNameError)
+                              setAccountHolderNameError(null);
+                          }}
+                          placeholder="Verified legal / bank holder name"
+                          maxLength={MAX_LEGAL_NAME_LENGTH}
+                          className={cn(
+                            "mt-1 h-8",
+                            legalNameError && "border-rose-400",
+                          )}
+                        />
+                        {fieldError(legalNameError)}
+                      </div>
+                      <div className="grid grid-cols-2 gap-2">
+                        <div>
+                          <Label htmlFor="agencyName" className="text-xs">
+                            Trade name
+                            <span className="ml-0.5 text-red-500">*</span>
+                          </Label>
+                          <Input
+                            id="agencyName"
+                            required
+                            value={agencyName}
+                            onChange={(e) => {
+                              setAgencyName(e.target.value);
+                              if (agencyNameError) setAgencyNameError(null);
+                            }}
+                            maxLength={MAX_AGENCY_NAME_LENGTH}
+                            className={cn(
+                              "mt-1 h-8",
+                              agencyNameError && "border-rose-400",
+                            )}
+                          />
+                          {fieldError(agencyNameError)}
+                        </div>
+                        <Select
+                          label="Tier"
+                          required
+                          value={agencyTier}
+                          onChange={(e) =>
+                            setAgencyTier(e.target.value as AgencyTierValue)
+                          }
+                          options={AGENCY_TIER_OPTIONS}
+                          placeholder="Tier"
+                        />
+                      </div>
+                      {gstRegistrationType === "GST_REGISTERED" ? (
+                        <div className="grid grid-cols-2 gap-2">
+                          <div>
+                            <Label htmlFor="gstNumber" className="text-xs">
+                              GSTIN
+                              <span className="ml-0.5 text-red-500">*</span>
+                            </Label>
+                            <Input
+                              id="gstNumber"
+                              required
+                              value={gstNumber}
+                              onChange={(e) => {
+                                setGstNumber(e.target.value.toUpperCase());
+                                if (gstError) setGstError(null);
+                              }}
+                              maxLength={15}
+                              className={cn(
+                                "mt-1 h-8 font-mono uppercase",
+                                gstError && "border-rose-400",
+                              )}
+                            />
+                            {fieldError(gstError)}
+                          </div>
+                          <div>
+                            <Label htmlFor="panFromGst" className="text-xs">
+                              PAN (from GSTIN)
+                            </Label>
+                            <div className="relative mt-1">
+                              <Input
+                                id="panFromGst"
+                                value={panNumber}
+                                readOnly
+                                disabled
+                                className="h-8 bg-slate-50 pr-7 font-mono uppercase text-slate-700"
+                              />
+                              <Lock className="pointer-events-none absolute right-2 top-1/2 h-3 w-3 -translate-y-1/2 text-slate-400" />
+                            </div>
+                            {fieldError(panError)}
+                          </div>
+                        </div>
+                      ) : (
+                        <div>
+                          <Label htmlFor="panNumber" className="text-xs">
+                            PAN<span className="ml-0.5 text-red-500">*</span>
+                          </Label>
+                          <Input
+                            id="panNumber"
+                            required
+                            value={panNumber}
+                            onChange={(e) => {
+                              setPanNumber(
+                                e.target.value
+                                  .toUpperCase()
+                                  .replace(/[^A-Z0-9]/g, "")
+                                  .slice(0, 10),
+                              );
+                              if (panError) setPanError(null);
+                            }}
+                            maxLength={10}
+                            className={cn(
+                              "mt-1 h-8 font-mono uppercase",
+                              panError && "border-rose-400",
+                            )}
+                          />
+                          {fieldError(panError)}
+                        </div>
+                      )}
+                      <div className="mt-auto">
+                        {gstRegistrationType === "GST_REGISTERED"
+                          ? uploadRow("gst", {
+                              label: "GST documents",
+                              url: gstDocumentUrl,
+                              fileLabel: gstFileLabel,
+                              uploading: uploadingGst,
+                              error: gstDocumentError,
+                              compact: true,
+                            })
+                          : uploadRow("pan", {
+                              label: "PAN card document",
+                              url: panCardDocumentUrl,
+                              fileLabel: panFileLabel,
+                              uploading: uploadingPan,
+                              error: panDocumentError,
+                              compact: true,
+                            })}
+                      </div>
+                    </AgencyPanel>
 
-              <div className="flex flex-wrap gap-3 justify-end pt-2">
-                {submitting && (
-                  <p className="w-full text-right text-sm font-medium text-emerald-700">
-                    {isEditMode
-                      ? "Submitting updated application..."
-                      : "Submitting onboarding application..."}
-                  </p>
-                )}
+                    <AgencyPanel
+                      icon={MapPin}
+                      title="Addresses"
+                      description="Registered location used for state scope."
+                      className={
+                        !opsSameAsRegistered
+                          ? "overflow-y-auto"
+                          : undefined
+                      }
+                    >
+                      <div>
+                        <Label htmlFor="businessAddress" className="text-xs">
+                          Registered address
+                          <span className="ml-0.5 text-red-500">*</span>
+                        </Label>
+                        <Input
+                          id="businessAddress"
+                          required
+                          value={businessAddress}
+                          onChange={(e) => setBusinessAddress(e.target.value)}
+                          maxLength={MAX_BUSINESS_ADDRESS_LENGTH}
+                          className="mt-1 h-8"
+                        />
+                      </div>
+                      <div className="grid grid-cols-3 gap-2">
+                        <div>
+                          <Select
+                            label="State"
+                            required
+                            value={state}
+                            onChange={(e) => setState(e.target.value)}
+                            options={
+                              loadingStates
+                                ? [{ value: "", label: "Loading…" }]
+                                : states.length > 0
+                                  ? states.map((item) => ({
+                                      value: item.name,
+                                      label: item.name,
+                                    }))
+                                  : [{ value: "", label: "Unavailable" }]
+                            }
+                            placeholder="State"
+                            disabled={loadingStates || states.length === 0}
+                          />
+                          {statesError ? (
+                            <div className="mt-1 flex items-center gap-1.5">
+                              <p className="truncate text-[10px] font-medium text-amber-700">
+                                Load failed
+                              </p>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setStatesReloadKey((k) => k + 1)
+                                }
+                                className="inline-flex items-center gap-1 text-[10px] font-medium text-teal-700 hover:underline"
+                              >
+                                <RefreshCw className="h-2.5 w-2.5" />
+                                Retry
+                              </button>
+                            </div>
+                          ) : null}
+                        </div>
+                        <div>
+                          <Label htmlFor="city" className="text-xs">
+                            City
+                            <span className="ml-0.5 text-red-500">*</span>
+                          </Label>
+                          <Input
+                            id="city"
+                            required
+                            value={city}
+                            onChange={(e) => setCity(e.target.value)}
+                            maxLength={MAX_CITY_LENGTH}
+                            className="mt-1 h-8"
+                          />
+                        </div>
+                        <div>
+                          <Label htmlFor="pinCode" className="text-xs">
+                            PIN
+                            <span className="ml-0.5 text-red-500">*</span>
+                          </Label>
+                          <Input
+                            id="pinCode"
+                            required
+                            value={pinCode}
+                            onChange={(e) => {
+                              setPinCode(
+                                e.target.value.replace(/\D/g, "").slice(0, 6),
+                              );
+                              if (pinCodeError) setPinCodeError(null);
+                            }}
+                            className={cn(
+                              "mt-1 h-8",
+                              pinCodeError && "border-rose-400",
+                            )}
+                          />
+                          {fieldError(pinCodeError)}
+                        </div>
+                      </div>
+                      <label className="flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs text-slate-700">
+                        <input
+                          type="checkbox"
+                          checked={opsSameAsRegistered}
+                          onChange={(e) =>
+                            setOpsSameAsRegistered(e.target.checked)
+                          }
+                          className="h-3.5 w-3.5 rounded border-gray-300 text-emerald-600"
+                        />
+                        Operational address same as registered
+                      </label>
+                      {!opsSameAsRegistered ? (
+                        <div className="space-y-2 rounded-lg border border-dashed border-slate-200 bg-white/70 p-2">
+                          <div>
+                            <Label htmlFor="opsAddress" className="text-xs">
+                              Operational address
+                              <span className="ml-0.5 text-red-500">*</span>
+                            </Label>
+                            <Input
+                              id="opsAddress"
+                              required
+                              value={operationalAddress}
+                              onChange={(e) =>
+                                setOperationalAddress(e.target.value)
+                              }
+                              maxLength={MAX_BUSINESS_ADDRESS_LENGTH}
+                              className="mt-1 h-8"
+                            />
+                          </div>
+                          <div className="grid grid-cols-3 gap-2">
+                            <div>
+                              <Label htmlFor="opsCity" className="text-xs">
+                                City
+                                <span className="ml-0.5 text-red-500">*</span>
+                              </Label>
+                              <Input
+                                id="opsCity"
+                                required
+                                value={operationalCity}
+                                onChange={(e) =>
+                                  setOperationalCity(e.target.value)
+                                }
+                                maxLength={MAX_CITY_LENGTH}
+                                className="mt-1 h-8"
+                              />
+                            </div>
+                            <div>
+                              <Label htmlFor="opsState" className="text-xs">
+                                State
+                                <span className="ml-0.5 text-red-500">*</span>
+                              </Label>
+                              <Input
+                                id="opsState"
+                                required
+                                value={operationalState}
+                                onChange={(e) =>
+                                  setOperationalState(e.target.value)
+                                }
+                                className="mt-1 h-8"
+                              />
+                            </div>
+                            <div>
+                              <Label htmlFor="opsPin" className="text-xs">
+                                PIN
+                                <span className="ml-0.5 text-red-500">*</span>
+                              </Label>
+                              <Input
+                                id="opsPin"
+                                required
+                                value={operationalPinCode}
+                                onChange={(e) =>
+                                  setOperationalPinCode(
+                                    e.target.value
+                                      .replace(/\D/g, "")
+                                      .slice(0, 6),
+                                  )
+                                }
+                                className="mt-1 h-8"
+                              />
+                            </div>
+                          </div>
+                        </div>
+                      ) : (
+                        <p className="mt-auto rounded-lg border border-emerald-100 bg-emerald-50/70 px-2.5 py-2 text-[11px] text-emerald-800">
+                          Operational location will use the registered address.
+                        </p>
+                      )}
+                    </AgencyPanel>
+                  </div>
+                </div>
+              )}
+
+              {step === 3 && (
+                <div className="mx-auto max-w-3xl space-y-4">
+                  <StepHeader
+                    icon={Landmark}
+                    title="Bank & review"
+                    subtitle="Settlement account, document proof, and declarations."
+                    stepNum={3}
+                  />
+                  <section className="rounded-xl border border-indigo-100 bg-indigo-50/40 p-4">
+                    <h3 className="mb-3 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-indigo-800">
+                      <Landmark className="h-3.5 w-3.5" />
+                      Bank details
+                    </h3>
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                      <div className="sm:col-span-2">
+                        <Label htmlFor="accountHolderName" className="text-xs">
+                          Account holder
+                          <span className="ml-0.5 text-red-500">*</span>
+                        </Label>
+                        <div className="relative mt-1">
+                          <Input
+                            id="accountHolderName"
+                            required
+                            value={
+                              hasVerifiedLegalName(legalName) ? legalName : ""
+                            }
+                            readOnly
+                            disabled
+                            maxLength={MAX_ACCOUNT_HOLDER_NAME_LENGTH}
+                            className={cn(
+                              "h-9 bg-slate-50 pr-8 text-slate-700",
+                              (accountHolderNameError ||
+                                !hasVerifiedLegalName(legalName)) &&
+                                "border-rose-400",
+                            )}
+                          />
+                          <Lock className="pointer-events-none absolute right-2 top-1/2 h-3 w-3 -translate-y-1/2 text-slate-400" />
+                        </div>
+                        {fieldError(
+                          accountHolderNameError ||
+                            (!hasVerifiedLegalName(legalName)
+                              ? BANK_HOLDER_LEGAL_NAME_MISSING_MESSAGE
+                              : null),
+                        )}
+                      </div>
+                      <div>
+                        <Label htmlFor="accountNumber" className="text-xs">
+                          Account number
+                          <span className="ml-0.5 text-red-500">*</span>
+                        </Label>
+                        <Input
+                          id="accountNumber"
+                          required
+                          value={accountNumber}
+                          onChange={(e) => {
+                            setAccountNumber(
+                              e.target.value.replace(/\D/g, "").slice(0, 18),
+                            );
+                            if (accountNumberError) setAccountNumberError(null);
+                          }}
+                          className={cn(
+                            "mt-1 h-9 font-mono",
+                            accountNumberError && "border-rose-400",
+                          )}
+                        />
+                        {fieldError(accountNumberError)}
+                      </div>
+                      <div>
+                        <Label
+                          htmlFor="confirmAccountNumber"
+                          className="text-xs"
+                        >
+                          Confirm account
+                          <span className="ml-0.5 text-red-500">*</span>
+                        </Label>
+                        <Input
+                          id="confirmAccountNumber"
+                          required
+                          value={confirmAccountNumber}
+                          onChange={(e) => {
+                            setConfirmAccountNumber(
+                              e.target.value.replace(/\D/g, "").slice(0, 18),
+                            );
+                            if (confirmAccountError)
+                              setConfirmAccountError(null);
+                          }}
+                          className={cn(
+                            "mt-1 h-9 font-mono",
+                            confirmAccountError && "border-rose-400",
+                          )}
+                        />
+                        {fieldError(confirmAccountError)}
+                      </div>
+                      <div>
+                        <Label htmlFor="ifscCode" className="text-xs">
+                          IFSC<span className="ml-0.5 text-red-500">*</span>
+                        </Label>
+                        <Input
+                          id="ifscCode"
+                          required
+                          value={ifscCode}
+                          onChange={(e) => {
+                            const formatted = e.target.value
+                              .toUpperCase()
+                              .replace(/[^A-Z0-9]/g, "")
+                              .slice(0, 11);
+                            let next = formatted
+                              .slice(0, 4)
+                              .replace(/[^A-Z]/g, "");
+                            if (formatted.length > 4) next += "0";
+                            if (formatted.length > 5) {
+                              next += formatted
+                                .slice(5)
+                                .replace(/[^A-Z0-9]/g, "");
+                            }
+                            setIfscCode(next.slice(0, 11));
+                            if (ifscError) setIfscError(null);
+                          }}
+                          maxLength={11}
+                          className={cn(
+                            "mt-1 h-9 font-mono uppercase",
+                            ifscError && "border-rose-400",
+                          )}
+                        />
+                        {fieldError(ifscError)}
+                      </div>
+                      <div>
+                        <Label htmlFor="bankName" className="text-xs">
+                          Bank name
+                          <span className="ml-0.5 text-red-500">*</span>
+                        </Label>
+                        <Input
+                          id="bankName"
+                          required
+                          value={bankName}
+                          onChange={(e) => {
+                            setBankName(e.target.value);
+                            if (bankNameError) setBankNameError(null);
+                          }}
+                          maxLength={MAX_BANK_NAME_LENGTH}
+                          className={cn(
+                            "mt-1 h-9",
+                            bankNameError && "border-rose-400",
+                          )}
+                        />
+                        {fieldError(bankNameError)}
+                      </div>
+                      <div className="sm:col-span-2">
+                        {uploadRow("cheque", {
+                          label: "Cancelled cheque",
+                          url: cancelledChequeDocumentUrl,
+                          fileLabel: chequeFileLabel,
+                          uploading: uploadingCheque,
+                          error: chequeDocumentError,
+                        })}
+                      </div>
+                    </div>
+                  </section>
+
+                  <section className="rounded-xl border border-slate-200 bg-slate-50/60 p-4">
+                    <h3 className="mb-3 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-slate-600">
+                      <FileText className="h-3.5 w-3.5" />
+                      Review
+                    </h3>
+                    <div className="grid gap-3 text-xs text-slate-600 sm:grid-cols-3">
+                      <div>
+                        <p className="font-semibold text-slate-800">Personal</p>
+                        <p>
+                          {title} {fullName || "—"}
+                        </p>
+                        <p>{email || "—"}</p>
+                        <p>{mobile ? `+91 ${mobile}` : "—"}</p>
+                      </div>
+                      <div>
+                        <p className="font-semibold text-slate-800">
+                          Agency / GST
+                        </p>
+                        <p>{gstRegistrationType.replace("_", " ")}</p>
+                        <p>Legal: {legalName || "—"}</p>
+                        <p>Trade: {agencyName || "—"}</p>
+                        <p>
+                          {gstRegistrationType === "GST_REGISTERED"
+                            ? `GSTIN: ${gstNumber || "—"}`
+                            : `PAN: ${panNumber || "—"}`}
+                        </p>
+                        <p>
+                          Docs:{" "}
+                          {gstRegistrationType === "GST_REGISTERED"
+                            ? gstDocumentUrl
+                              ? "GST uploaded"
+                              : "GST missing"
+                            : panCardDocumentUrl
+                              ? "PAN uploaded"
+                              : "PAN missing"}
+                        </p>
+                      </div>
+                      <div>
+                        <p className="font-semibold text-slate-800">Bank</p>
+                        <p>Holder: {legalName || "—"}</p>
+                        <p>A/C: {accountNumber || "—"}</p>
+                        <p>IFSC: {ifscCode || "—"}</p>
+                        <p>
+                          Cheque:{" "}
+                          {cancelledChequeDocumentUrl ? "Uploaded" : "Missing"}
+                        </p>
+                      </div>
+                    </div>
+                  </section>
+
+                  <section className="rounded-xl border border-[#2f3d95]/15 bg-[#eef2ff]/60 p-4">
+                    <div className="mb-3 flex items-center gap-2 text-sm font-semibold text-slate-900">
+                      <ShieldCheck className="h-4 w-4 text-[#2f3d95]" />
+                      Declarations
+                    </div>
+                    <div className="space-y-2 text-sm text-slate-700">
+                      <label className="flex cursor-pointer items-start gap-2">
+                        <input
+                          type="checkbox"
+                          checked={termsAccepted}
+                          onChange={(e) => setTermsAccepted(e.target.checked)}
+                          className="mt-1 h-4 w-4 rounded border-gray-300 text-emerald-600"
+                        />
+                        <span>
+                          I confirm the information provided is accurate.
+                        </span>
+                      </label>
+                    </div>
+                  </section>
+                </div>
+              )}
+            </div>
+
+            <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-slate-200 bg-white px-4 py-2.5 sm:px-5">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={goPrev}
+                disabled={step === 1 || submitting}
+                className="h-9 gap-2 rounded-xl"
+              >
+                <ChevronLeft className="h-4 w-4" />
+                Previous
+              </Button>
+              <div className="flex items-center gap-2">
                 <Button
                   type="button"
                   variant="outline"
                   onClick={() => navigate(ROUTES.AGENTS.LIST)}
+                  className="h-9 px-3 text-sm"
                 >
                   Cancel
                 </Button>
-                <Button
-                  type="submit"
-                  variant="primary"
-                  disabled={
-                    submitting || uploadingPan || loadingRecord || !termsAccepted
-                  }
-                  isLoading={submitting}
-                  className="bg-linear-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 border-0 min-w-[160px]"
-                >
-                  {isEditMode ? "Save & resubmit" : "Submit onboarding"}
-                </Button>
+                {step < 3 ? (
+                  <Button
+                    type="button"
+                    variant="primary"
+                    onClick={goNext}
+                    disabled={
+                      submitting ||
+                      (step === 2 && (uploadingGst || uploadingPan))
+                    }
+                    className="h-9 gap-2 rounded-xl border-0 bg-[#2f3d95] px-6 hover:bg-[#263278]"
+                  >
+                    Next
+                    <ChevronRight className="h-4 w-4" />
+                  </Button>
+                ) : (
+                  <Button
+                    type="button"
+                    variant="primary"
+                    onClick={() => void handleSubmit()}
+                    disabled={!canSubmit || uploadingCheque}
+                    isLoading={submitting}
+                    className="h-9 min-w-[140px] border-0 bg-linear-to-r from-emerald-600 to-teal-600 text-sm hover:from-emerald-700 hover:to-teal-700"
+                  >
+                    {isEditMode ? "Save & resubmit" : "Submit"}
+                  </Button>
+                )}
               </div>
-            </form>
-          </>
+            </div>
+          </div>
         )}
       </div>
+
       {showSubmitSuccessModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 px-4">
-          <div className="w-full max-w-md rounded-2xl bg-white shadow-2xl border border-emerald-100 p-6">
+          <div className="w-full max-w-md rounded-2xl border border-emerald-100 bg-white p-6 shadow-2xl">
             <div className="flex items-start gap-3">
               <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-emerald-700">
                 <CheckCircle2 className="h-5 w-5" />
