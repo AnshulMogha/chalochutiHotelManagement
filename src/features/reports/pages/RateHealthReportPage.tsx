@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router";
 import { Toast, useToast } from "@/components/ui/Toast";
-import { DownloadToolbarButton } from "@/components/ui/reportToolbar";
+import { ExportButton } from "@/components/ui/ExportButton";
 import { DataTable, formatListCount } from "@/components/ui";
 import type { GridColDef } from "@mui/x-data-grid";
 import { cn } from "@/lib/utils";
@@ -41,7 +41,10 @@ import {
   type RateHealthReportResponse,
   type RateHealthRow,
 } from "../services/rateHealthReportService";
-import type { ExportJobStatus } from "../services/reportExportService";
+import type {
+  ExportJobStatus,
+  ReportExportFormat,
+} from "../services/reportExportService";
 
 const RATE_HEALTH_PAGE_SIZE = 20;
 
@@ -453,7 +456,7 @@ export default function RateHealthReportPage() {
     setFilterOpen(false);
   };
 
-  const handleExport = async () => {
+  const handleExport = async (format: ReportExportFormat) => {
     if ((!canFilterHotels && !hotelId) || customRangeInvalid) return;
     setExporting(true);
     setExportStatus("QUEUED");
@@ -471,6 +474,7 @@ export default function RateHealthReportPage() {
           roomTypeIds,
           ratePlanIds,
         },
+        format,
         defaultFileName: `rate-health-${report?.dateRange.fromDate || "report"}`,
         onStatus: setExportStatus,
       });
@@ -582,15 +586,14 @@ export default function RateHealthReportPage() {
                 onClick={openFilters}
                 activeCount={activeFilterCount}
               />
-              <DownloadToolbarButton
-                onClick={handleExport}
-                busy={exporting}
+              <ExportButton
+                iconOnly
                 disabled={loading || customRangeInvalid}
-                tooltip={
-                  exporting
-                    ? exportStatusLabel(exportStatus) || "Exporting…"
-                    : "Download"
-                }
+                exporting={exporting}
+                exportingLabel={exportStatusLabel(exportStatus) || "Exporting…"}
+                onExportExcel={() => void handleExport("EXCEL")}
+                onExportCSV={() => void handleExport("CSV")}
+                onExportPDF={() => void handleExport("PDF")}
               />
               <ReportRefreshButton
                 onClick={() => setRefreshNonce((n) => n + 1)}

@@ -16,6 +16,15 @@ import {
   setNumberOfBathrooms,
 } from "@/features/properties/state/actionCreators";
 import type { roomStepErrors, roomStepKeys } from "@/features/properties/types";
+import {
+  ROOM_DESCRIPTION_MAX,
+  ROOM_INVENTORY_MAX,
+  ROOM_INVENTORY_MIN,
+  ROOM_SIZE_MIN,
+  clampRoomInventory,
+  clampRoomSize,
+  maxRoomSizeForUnit,
+} from "@/features/properties/constants/roomFieldLimits";
 
 export function RoomDetailsStep({
   errors,
@@ -61,7 +70,9 @@ export function RoomDetailsStep({
     }
     const parsed = Number(rawValue);
     if (!Number.isNaN(parsed)) {
-      handleRoomSizeChange(parsed);
+      handleRoomSizeChange(
+        clampRoomSize(parsed, roomDetails.roomSizeUnit),
+      );
     }
   }
 
@@ -83,7 +94,9 @@ export function RoomDetailsStep({
     if (errors.roomDetails?.description) {
       resetFieldError("roomDetails", "description");
     }
-    setRoomDetailsState(setDescription(value));
+    setRoomDetailsState(
+      setDescription(value.slice(0, ROOM_DESCRIPTION_MAX)),
+    );
   }
 
   function handleTotalRoomsChange(value: number) {
@@ -100,7 +113,7 @@ export function RoomDetailsStep({
     }
     const parsed = Number(rawValue);
     if (!Number.isNaN(parsed)) {
-      handleTotalRoomsChange(parsed);
+      handleTotalRoomsChange(clampRoomInventory(parsed));
     }
   }
 
@@ -108,7 +121,9 @@ export function RoomDetailsStep({
     if (errors.roomDetails?.totalRooms) {
       resetFieldError("roomDetails", "totalRooms");
     }
-    setRoomDetailsState(setTotalRooms(roomDetails.totalRooms + 1));
+    if (roomDetails.totalRooms < ROOM_INVENTORY_MAX) {
+      setRoomDetailsState(setTotalRooms(roomDetails.totalRooms + 1));
+    }
   }
 
   function handleDecrementTotalRooms() {
@@ -193,7 +208,8 @@ export function RoomDetailsStep({
             <Input
               type="number"
               placeholder="Enter room size"
-              min={1}
+              min={ROOM_SIZE_MIN}
+              max={maxRoomSizeForUnit(roomDetails.roomSizeUnit)}
               value={roomDetails.roomSize > 0 ? roomDetails.roomSize : ""}
               error={errors.roomDetails?.roomSize}
               className="flex-1"
@@ -209,9 +225,13 @@ export function RoomDetailsStep({
                 { value: "SQFT", label: "Square Feet" },
                 { value: "SQM", label: "Square Meter" },
               ]}
-              onChange={(e) =>
-                handleRoomSizeUnitChange(e.target.value as "SQFT" | "SQM")
-              }
+              onChange={(e) => {
+                const unit = e.target.value as "SQFT" | "SQM";
+                handleRoomSizeUnitChange(unit);
+                if (roomDetails.roomSize > 0) {
+                  handleRoomSizeChange(clampRoomSize(roomDetails.roomSize, unit));
+                }
+              }}
             />
           </div>
         </div>
@@ -227,7 +247,7 @@ export function RoomDetailsStep({
                 type="button"
                 className="w-10 h-10 shrink-0 border border-gray-300 rounded-lg hover:bg-gray-50 flex items-center justify-center transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                 onClick={() => handleDecrementTotalRooms()}
-                disabled={roomDetails.totalRooms <= 1}
+                disabled={roomDetails.totalRooms <= ROOM_INVENTORY_MIN}
               >
                 <Minus className="w-4 h-4 text-gray-600" />
               </button>
@@ -237,7 +257,8 @@ export function RoomDetailsStep({
                   type="number"
                   className="w-full text-center font-medium"
                   error={errors.roomDetails?.totalRooms}
-                  min={1}
+                  min={ROOM_INVENTORY_MIN}
+                  max={ROOM_INVENTORY_MAX}
                   value={roomDetails.totalRooms >= 1 ? roomDetails.totalRooms : ""}
                   onChange={(e) => handleTotalRoomsInputChange(e.target.value)}
                 />
@@ -247,6 +268,7 @@ export function RoomDetailsStep({
                 type="button"
                 className="w-10 h-10 shrink-0 border border-gray-300 rounded-lg hover:bg-gray-50 flex items-center justify-center transition-colors"
                 onClick={() => handleIncrementTotalRooms()}
+                disabled={roomDetails.totalRooms >= ROOM_INVENTORY_MAX}
               >
                 <Plus className="w-4 h-4 text-gray-600" />
               </button>
@@ -300,11 +322,20 @@ export function RoomDetailsStep({
 
           <textarea
             rows={4}
+            maxLength={ROOM_DESCRIPTION_MAX}
             value={roomDetails.description}
             placeholder="Enter a detailed description of the room, including features, amenities, and any special characteristics..."
             onChange={(e) => handleDescriptionChange(e.target.value)}
             className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all resize-none"
           />
+          {errors.roomDetails?.description ? (
+            <p className="mt-1 text-sm text-red-600" role="alert">
+              {errors.roomDetails.description}
+            </p>
+          ) : null}
+          <p className="mt-1 text-xs text-gray-500 text-right">
+            {(roomDetails.description || "").length} of {ROOM_DESCRIPTION_MAX}
+          </p>
         </div>
       </div>
     </div>

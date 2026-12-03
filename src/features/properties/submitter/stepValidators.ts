@@ -14,6 +14,7 @@ import locationInfoSchema from "../validator/loacationInfo.schema";
 import roomDetailsSchema from "../validator/roomStepValidators/roomDetails.schema";
 import mealPlanDetailsSchema from "../validator/roomStepValidators/mealPlanDetailsSchema";
 import { financeAndLegalSchema } from "../validator/financeAndLegal.schema";
+import { CUSTOM_POLICY_MAX } from "../constants/roomFieldLimits";
 
 const basicInfoValidator = (basicInfo: BasicInfo) => {
   const result = basicInfoSchema.safeParse(basicInfo);
@@ -66,6 +67,11 @@ const policiesValidator = (policiesInfo: PoliciesInfo) => {
     policiesInfo.cancellationPolicy.trim() === ""
   ) {
     errors.cancellationPolicy = "Cancellation policy is required";
+  }
+
+  const customLength = policiesInfo.customPolicy?.length ?? 0;
+  if (customLength > CUSTOM_POLICY_MAX) {
+    errors.customPolicy = `Custom policy cannot exceed ${CUSTOM_POLICY_MAX} characters`;
   }
 
   return Object.keys(errors).length > 0 ? errors : null;

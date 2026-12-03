@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, type MouseEvent } from "react";
 import { useNavigate } from "react-router";
 import {
   adminService,
@@ -497,49 +497,65 @@ export default function HotelReviewListPage() {
       flex: 1.3,
       minWidth: 220,
       sortable: false,
+      valueGetter: (_value, row) => getLatestReviewRemark(row)?.remark ?? "",
       renderCell: (params) => {
         const latest = getLatestReviewRemark(params.row);
         if (!latest) {
           return <span className="text-sm text-slate-400">—</span>;
         }
         const allRemarks = params.row.qcRemarks ?? [];
+        const extraCount = Math.max(0, allRemarks.length - 1);
+        const sortedRemarks = [...allRemarks].sort(
+          (a, b) =>
+            new Date(b.remarkedAt).getTime() - new Date(a.remarkedAt).getTime(),
+        );
+        const openRemarksModal = (e: MouseEvent) => {
+          e.stopPropagation();
+          setRemarkModalData({
+            hotelName: String(params.row.hotelName || "Hotel"),
+            remarks: sortedRemarks,
+          });
+        };
         const tone = getRemarkTone(latest);
         return (
-          <div className="min-w-0 py-0.5 leading-tight">
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                setRemarkModalData({
-                  hotelName: String(params.row.hotelName || "Hotel"),
-                  remarks: [...allRemarks].sort(
-                    (a, b) =>
-                      new Date(b.remarkedAt).getTime() -
-                      new Date(a.remarkedAt).getTime(),
-                  ),
-                });
-              }}
-              className="group text-left"
-              title={latest.remark}
-            >
-              <span
-                className={cn(
-                  "inline-flex h-auto max-w-full items-center gap-1.5 self-center rounded-md px-2 py-0.5 text-[11px] font-semibold leading-tight ring-1 transition-opacity group-hover:opacity-80",
-                  tone.className,
-                )}
+          <div className="flex min-w-0 max-w-full flex-col py-0.5 leading-tight">
+            <div className="flex min-w-0 items-center gap-1.5">
+              <button
+                type="button"
+                onClick={openRemarksModal}
+                className="group min-w-0 text-left"
+                title={latest.remark}
               >
                 <span
                   className={cn(
-                    "h-1.5 w-1.5 shrink-0 rounded-full",
-                    tone.dotClass,
+                    "inline-flex h-auto max-w-full min-w-0 items-center gap-1.5 rounded-md px-2 py-0.5 text-[11px] font-semibold leading-tight ring-1 transition-opacity group-hover:opacity-80",
+                    tone.className,
                   )}
-                />
-                <span className="truncate">
-                  {truncateRemark(latest.remark, 48)}
+                >
+                  <span
+                    className={cn(
+                      "h-1.5 w-1.5 shrink-0 rounded-full",
+                      tone.dotClass,
+                    )}
+                  />
+                  <span className="truncate">
+                    {truncateRemark(latest.remark, 48)}
+                  </span>
                 </span>
-              </span>
-            </button>
-            <p className="mt-1 text-[11px] text-slate-400">
+              </button>
+              {extraCount > 0 ? (
+                <button
+                  type="button"
+                  onClick={openRemarksModal}
+                  className="shrink-0 rounded-md border border-[#2f3d95]/20 bg-[#eef2ff] px-1.5 py-0.5 text-[10px] font-bold tabular-nums text-[#2f3d95] transition-colors hover:border-[#2f3d95]/40 hover:bg-[#2f3d95] hover:text-white"
+                  aria-label={`View ${extraCount} more remark${extraCount === 1 ? "" : "s"}`}
+                  title={`View all ${allRemarks.length} remarks`}
+                >
+                  +{extraCount}
+                </button>
+              ) : null}
+            </div>
+            <p className="mt-0.5 text-[11px] text-slate-400">
               {formatDate(latest.remarkedAt)}
             </p>
           </div>

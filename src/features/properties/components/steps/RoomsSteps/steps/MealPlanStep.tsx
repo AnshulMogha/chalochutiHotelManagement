@@ -1,4 +1,4 @@
-import { Input, Select } from "@/components/ui";
+import { Input, IsoDateField, Select } from "@/components/ui";
 
 import { mealPlanOptions } from "../constants";
 import { useFormContext } from "@/features/properties/context/useFormContext";
@@ -20,6 +20,7 @@ import {
   formatMealPlanRateValue,
   parseMealPlanRateInput,
 } from "@/features/properties/utils/mealPlanRateInput";
+import { getTodayIsoDate, isIsoDateBefore } from "@/lib/date";
 
 export function MealPlanStep({
   errors,
@@ -30,6 +31,11 @@ export function MealPlanStep({
 }) {
   const { roomDetailsState, setRoomDetailsState } = useFormContext();
   const { mealPlanDetails } = roomDetailsState;
+  const todayIso = getTodayIsoDate();
+  const endDateMin =
+    mealPlanDetails.startDate && mealPlanDetails.startDate > todayIso
+      ? mealPlanDetails.startDate
+      : todayIso;
 
   const handleMealPlanChange = (value: string) => {
     if (errors.mealPlanDetails?.mealPlan) {
@@ -52,20 +58,20 @@ export function MealPlanStep({
     setRoomDetailsState(setter(parseMealPlanRateInput(value)));
   };
   const handleStartDateChange = (value: string) => {
-    //start date will not be in the past
-    if (new Date(value) < new Date()) return;
+    if (value && isIsoDateBefore(value, todayIso)) return;
     if (errors.mealPlanDetails?.startDate) {
       resetFieldError("mealPlanDetails", "startDate");
     }
     setRoomDetailsState(setStartDate(value));
+    if (mealPlanDetails.endDate && mealPlanDetails.endDate < value) {
+      setRoomDetailsState(setEndDate(""));
+    }
   };
   const handleEndDateChange = (value: string) => {
-    //end date will not be in the past and equal to or greater than start date
-    if (
-      new Date(value) < new Date() ||
-      new Date(value) < new Date(mealPlanDetails.startDate)
-    )
+    if (value && isIsoDateBefore(value, todayIso)) return;
+    if (mealPlanDetails.startDate && value < mealPlanDetails.startDate) {
       return;
+    }
     if (errors.mealPlanDetails?.endDate) {
       resetFieldError("mealPlanDetails", "endDate");
     }
@@ -184,7 +190,7 @@ export function MealPlanStep({
           Inventory Calendar
         </h4>
         <label className="block text-sm text-gray-600 mb-3">
-          Select a date range.
+          Select a date range (dd/mm/yyyy). Past dates are not allowed.
         </label>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div>
@@ -192,29 +198,23 @@ export function MealPlanStep({
               Start Date <span className="text-red-500">*</span>
             </label>
 
-            <div className="relative">
-              <Input
-                error={errors.mealPlanDetails?.startDate}
-                type="date"
-                value={mealPlanDetails.startDate}
-                onChange={(e) => handleStartDateChange(e.target.value)}
-                className=""
-              />
-            </div>
+            <IsoDateField
+              error={errors.mealPlanDetails?.startDate}
+              min={todayIso}
+              value={mealPlanDetails.startDate}
+              onChange={handleStartDateChange}
+            />
           </div>
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1">
               End Date <span className="text-red-500">*</span>
             </label>
-            <div className="relative">
-              <Input
-                error={errors.mealPlanDetails?.endDate}
-                type="date"
-                value={mealPlanDetails.endDate}
-                onChange={(e) => handleEndDateChange(e.target.value)}
-                className=""
-              />
-            </div>
+            <IsoDateField
+              error={errors.mealPlanDetails?.endDate}
+              min={endDateMin}
+              value={mealPlanDetails.endDate}
+              onChange={handleEndDateChange}
+            />
           </div>
         </div>
       </div>

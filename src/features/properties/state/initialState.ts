@@ -1,4 +1,7 @@
+import { getTodayIsoDate } from "@/lib/date";
 import type { FormStateType, Errors, RoomStateType } from "../types";
+
+const todayIso = getTodayIsoDate();
 const DEFAULT_CENTER = { lat: 28.6139, lng: 77.209 };
 export const initialState: FormStateType = {
   basicInfo: {
@@ -98,9 +101,8 @@ export const initialRoomState: RoomStateType = {
     singleOccupancyRate: "",
     extraAdultCharge: "",
     paidChildCharge: "",
-    // today's date
-    startDate: new Date().toISOString().split("T")[0],
-    endDate: new Date().toISOString().split("T")[0],
+    startDate: todayIso,
+    endDate: todayIso,
   },
   roomAmenities: {
     availableAmenities: [],

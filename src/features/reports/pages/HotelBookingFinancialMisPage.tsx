@@ -56,6 +56,7 @@ import {
   ReportFilterActions,
   ReportFilterButton,
 } from "../components/ReportFilterDrawer";
+import { AgencyLookupFilterField } from "../components/AgencyLookupFilterField";
 import { HotelLookupFilterField } from "../components/HotelLookupFilterField";
 import type {
   ExportJobStatus,
@@ -744,6 +745,9 @@ export default function HotelBookingFinancialMisPage() {
     isoToReportDateText(initialListState.filters.checkOutTo),
   );
   const [hotelFilterLabel, setHotelFilterLabel] = useState("");
+  const [agencyFilterLabel, setAgencyFilterLabel] = useState(
+    () => searchParams.get("agencyLabel")?.trim() || "",
+  );
 
   const [report, setReport] = useState<HotelFinancialMisReportResponse | null>(
     null,
@@ -869,6 +873,8 @@ export default function HotelBookingFinancialMisPage() {
     setCheckInToText(isoToReportDateText(next.checkInTo));
     setCheckOutFromText(isoToReportDateText(next.checkOutFrom));
     setCheckOutToText(isoToReportDateText(next.checkOutTo));
+    const urlAgencyLabel = searchParams.get("agencyLabel")?.trim() || "";
+    setAgencyFilterLabel(urlAgencyLabel);
     setPage(0);
   }, [searchParams]);
 
@@ -944,6 +950,7 @@ export default function HotelBookingFinancialMisPage() {
     setDraft(DEFAULT_DRAFT);
     setFilters(DEFAULT_DRAFT);
     setHotelFilterLabel("");
+    setAgencyFilterLabel("");
     syncFilterDateTexts(DEFAULT_DRAFT);
     setPage(0);
     setFilterOpen(false);
@@ -1017,7 +1024,10 @@ export default function HotelBookingFinancialMisPage() {
         ? { label: "Hotel", value: hotelFilterLabel || "Selected hotel" }
         : null,
       filters.agencyId.trim()
-        ? { label: "Agency", value: filters.agencyId.trim() }
+        ? {
+            label: "Agency",
+            value: agencyFilterLabel || filters.agencyId.trim(),
+          }
         : null,
       filters.search.trim()
         ? { label: "Search", value: filters.search.trim() }
@@ -1033,7 +1043,7 @@ export default function HotelBookingFinancialMisPage() {
           }
         : null,
     ];
-  }, [filters, hotelFilterLabel]);
+  }, [filters, hotelFilterLabel, agencyFilterLabel]);
 
   const summary = report?.summary;
   const kpiHints = summary ? hotelMisSummaryKpiHints(summary) : null;
@@ -1536,6 +1546,15 @@ export default function HotelBookingFinancialMisPage() {
                   onChange={({ hotelId, hotelLabel }) => {
                     setDraft((prev) => ({ ...prev, hotelId }));
                     setHotelFilterLabel(hotelLabel);
+                  }}
+                  triggerClassName={fieldClass}
+                />
+                <AgencyLookupFilterField
+                  value={draft.agencyId}
+                  selectedLabel={agencyFilterLabel}
+                  onChange={({ agencyId, agencyLabel }) => {
+                    setDraft((prev) => ({ ...prev, agencyId }));
+                    setAgencyFilterLabel(agencyLabel);
                   }}
                   triggerClassName={fieldClass}
                 />

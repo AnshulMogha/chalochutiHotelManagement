@@ -16,6 +16,7 @@ import {
   Info,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { CUSTOM_POLICY_MAX } from "@/features/properties/constants/roomFieldLimits";
 import { Select } from "@/components/ui";
 import type { PoliciesInfo, Errors } from "../../types";
 import { useOutletContext, useSearchParams } from "react-router";
@@ -866,7 +867,7 @@ export function PoliciesStep() {
                 value={policiesData.customPolicy || ""}
                 onChange={(e) => {
                   const value = e.target.value;
-                  if (value.length <= 3000) {
+                  if (value.length <= CUSTOM_POLICY_MAX) {
                     handleUpdatePolicy("customPolicy", value);
                   }
                 }}
@@ -876,7 +877,7 @@ export function PoliciesStep() {
                 className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent resize-none"
               />
               <p className="mt-2 text-xs text-gray-500 text-right">
-                {(policiesData.customPolicy || "").length} of 3000
+                {(policiesData.customPolicy || "").length} of {CUSTOM_POLICY_MAX}
               </p>
             </div>
           </CollapsibleSection>

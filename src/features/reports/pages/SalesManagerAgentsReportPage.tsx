@@ -602,6 +602,7 @@ export default function SalesManagerAgentsReportPage() {
                 toDate,
                 dateAxis,
                 dateRange: report?.dateRange,
+                agencyLabel: params.row.agency.name,
               })}
               className="inline-flex items-center gap-1 rounded-md border border-blue-200 bg-blue-50 px-2 py-0.5 text-xs font-semibold text-blue-700 hover:bg-blue-100"
             >
@@ -614,6 +615,7 @@ export default function SalesManagerAgentsReportPage() {
                 toDate,
                 dateAxis,
                 dateRange: report?.dateRange,
+                agencyLabel: params.row.agency.name,
               })}
               target="_blank"
               rel="noopener noreferrer"
@@ -1259,6 +1261,7 @@ type AgentMisLinkFilters = {
   toDate: string;
   dateAxis: SalesManagerDateAxis;
   dateRange?: { fromDate?: string | null; toDate?: string | null } | null;
+  agencyLabel?: string | null;
 };
 
 /** Presets Hotel Booking Financial MIS can apply directly as uiDatePreset. */
@@ -1317,6 +1320,8 @@ function agentHotelMisUrl(
 ): string {
   const params = new URLSearchParams({ agencyId: String(agentId) });
   appendAgentMisFilterParams(params, filters, HOTEL_MIS_DATE_PRESETS);
+  const agencyLabel = filters.agencyLabel?.trim();
+  if (agencyLabel) params.set("agencyLabel", agencyLabel);
   appendReturnToQuery(params, ROUTES.REPORTS.SALES_MANAGER_AGENTS);
   return `${ROUTES.REPORTS.HOTEL_BOOKING_FINANCIAL_MIS}?${params.toString()}`;
 }
@@ -1327,5 +1332,7 @@ function agentPackageMisUrl(
 ): string {
   const params = new URLSearchParams({ agencyId: String(agentId) });
   appendAgentMisFilterParams(params, filters, PACKAGE_MIS_DATE_PRESETS);
+  const agencyLabel = filters.agencyLabel?.trim();
+  if (agencyLabel) params.set("agencyLabel", agencyLabel);
   return `${ROUTES.ADMIN.PACKAGE_BOOKING_FINANCIAL_MIS}?${params.toString()}`;
 }

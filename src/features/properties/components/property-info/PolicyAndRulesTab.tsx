@@ -31,6 +31,7 @@ import {
   Wallet,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { CUSTOM_POLICY_MAX } from "@/features/properties/constants/roomFieldLimits";
 import {
   POLICY_TABS,
   PolicyCheckboxGrid,
@@ -1894,11 +1895,18 @@ export function PolicyAndRulesTab({ hotelId }: PolicyAndRulesTabProps) {
                   placeholder="Add any additional policy information for guests."
                   value={formState.customPolicyText}
                   onChange={(e) =>
-                    updateField("customPolicyText", e.target.value)
+                    updateField(
+                      "customPolicyText",
+                      e.target.value.slice(0, CUSTOM_POLICY_MAX),
+                    )
                   }
+                  maxLength={CUSTOM_POLICY_MAX}
                   rows={4}
                   className="rounded-lg border-slate-200 bg-slate-50/50 focus:border-[#2f3d95] focus:ring-[#2f3d95]/20"
                 />
+                <p className="mt-1 text-right text-xs text-slate-500">
+                  {formState.customPolicyText.length} of {CUSTOM_POLICY_MAX}
+                </p>
               </PolicySectionCard>
               <PolicySaveBar>
                 <Button

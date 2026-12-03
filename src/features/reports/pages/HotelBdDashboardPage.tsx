@@ -7,10 +7,7 @@ import type { GridColDef } from "@mui/x-data-grid";
 import { cn } from "@/lib/utils";
 import { ROUTES } from "@/constants";
 import { useAuth } from "@/hooks/useAuth";
-import {
-  canFilterHotelBdReportsByUser,
-  isSuperAdmin,
-} from "@/constants/roles";
+import { canFilterHotelBdReportsByUser, isSuperAdmin } from "@/constants/roles";
 import {
   formatStatusLabel,
   getHotelOnboardingLink,
@@ -204,13 +201,14 @@ export default function HotelBdDashboardPage() {
   const [customToText, setCustomToText] = useState("");
   const [inboxTab, setInboxTab] = useState<HotelBdInboxCategory | "ALL">("ALL");
 
-  const [report, setReport] =
-    useState<HotelBdDashboardReportResponse | null>(null);
+  const [report, setReport] = useState<HotelBdDashboardReportResponse | null>(
+    null,
+  );
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [bdUsers, setBdUsers] = useState<
-    Array<{ id: string; label: string }>
-  >([]);
+  const [bdUsers, setBdUsers] = useState<Array<{ id: string; label: string }>>(
+    [],
+  );
   const requestIdRef = useRef(0);
 
   const draftCustomInvalid =
@@ -221,11 +219,7 @@ export default function HotelBdDashboardPage() {
     const trimmed = stuckThresholdInput.trim();
     if (!trimmed) return true;
     const value = Number(trimmed);
-    return (
-      !Number.isInteger(value) ||
-      value < 1 ||
-      value > MAX_STUCK_THRESHOLD
-    );
+    return !Number.isInteger(value) || value < 1 || value > MAX_STUCK_THRESHOLD;
   }, [stuckThresholdInput]);
 
   const activeFilterCount =
@@ -249,8 +243,7 @@ export default function HotelBdDashboardPage() {
         setBdUsers(
           response.map((entry) => ({
             id: String(entry.userId),
-            label:
-              entry.displayName || entry.email || `User ${entry.userId}`,
+            label: entry.displayName || entry.email || `User ${entry.userId}`,
           })),
         );
       } catch {
@@ -775,7 +768,9 @@ export default function HotelBdDashboardPage() {
                   max={MAX_STUCK_THRESHOLD}
                   step={1}
                   value={stuckThresholdInput}
-                  onChange={(event) => setStuckThresholdInput(event.target.value)}
+                  onChange={(event) =>
+                    setStuckThresholdInput(event.target.value)
+                  }
                   className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
                 />
                 {stuckThresholdInvalid ? (

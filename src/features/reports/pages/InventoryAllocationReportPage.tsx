@@ -620,6 +620,7 @@ export default function InventoryAllocationReportPage() {
                 exportingLabel={exportStatusLabel(exportStatus) || "Exporting…"}
                 onExportExcel={() => void handleExport("EXCEL")}
                 onExportCSV={() => void handleExport("CSV")}
+                onExportPDF={() => void handleExport("PDF")}
               />
               <ReportRefreshButton
                 onClick={() => setRefreshNonce((n) => n + 1)}

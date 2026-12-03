@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState, useReducer, useRef } from "react";
+import { getTodayIsoDate } from "@/lib/date";
 import { cn } from "@/lib/utils";
 import { RoomDetailsStep } from "../steps/RoomsSteps/steps/RoomDetailsStep";
 import { SleepingArrangementStep } from "../steps/RoomsSteps/steps/SleepingArrangementStep";
@@ -123,8 +124,8 @@ function transformRoomResponseToState(
       singleOccupancyRate: "",
       extraAdultCharge: "",
       paidChildCharge: "",
-      startDate: new Date().toISOString().split("T")[0],
-      endDate: new Date().toISOString().split("T")[0],
+      startDate: getTodayIsoDate(),
+      endDate: getTodayIsoDate(),
     },
     roomAmenities: {
       availableAmenities: [],

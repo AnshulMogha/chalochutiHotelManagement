@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Link } from "react-router";
+import { Link, useSearchParams } from "react-router";
+import { getStoredSelectedHotelId } from "@/lib/selectedHotelStorage";
 import { ROUTES } from "@/constants";
 import { Toast, useToast } from "@/components/ui/Toast";
 import { ExportButton } from "@/components/ui/ExportButton";
@@ -31,6 +32,7 @@ import {
   type ReviewQueueItem,
 } from "../services/reviewModerationTypes";
 import {
+  ReviewFilterField,
   ReviewModerationFlowStrip,
   ReviewModerationStatCard,
   ReviewRatingStars,
@@ -140,7 +142,43 @@ function validateDraftFilters(
   return { ok: true, filters };
 }
 
+function shouldApplyTopBarHotelSubject(
+  bookingType: string | undefined,
+): boolean {
+  return !bookingType || bookingType === "HOTEL";
+}
+
+function resolveQueueSubjectId(options: {
+  hotelId: string | null;
+  bookingType?: string;
+  filterSubjectId?: string;
+}): string | undefined {
+  const { hotelId, bookingType, filterSubjectId } = options;
+  if (bookingType === "HOTEL" && hotelId) return hotelId;
+  if (hotelId && shouldApplyTopBarHotelSubject(bookingType)) return hotelId;
+  return filterSubjectId?.trim() || undefined;
+}
+
+function toQueueApiFilters(
+  filters: AppliedFilters,
+  hotelId: string | null,
+): Omit<AppliedFilters, "subjectLabel"> {
+  const { subjectLabel: _subjectLabel, subjectId: filterSubjectId, ...rest } =
+    filters;
+  const subjectId = resolveQueueSubjectId({
+    hotelId,
+    bookingType: rest.bookingType,
+    filterSubjectId,
+  });
+  return {
+    ...rest,
+    ...(subjectId ? { subjectId } : {}),
+  };
+}
+
 export default function ReviewModerationQueuePage() {
+  const [searchParams] = useSearchParams();
+  const hotelId = searchParams.get("hotelId") ?? getStoredSelectedHotelId();
   const { toast, showToast, hideToast } = useToast();
   const [page, setPage] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -163,16 +201,33 @@ export default function ReviewModerationQueuePage() {
     if (filters.bookingType) count += 1;
     if (filters.bookingRef) count += 1;
     if (filters.customerEmail) count += 1;
-    if (filters.subjectId) count += 1;
+    const topBarSubjectApplied =
+      !!hotelId &&
+      shouldApplyTopBarHotelSubject(filters.bookingType) &&
+      (!filters.subjectId || filters.subjectId === hotelId);
+    if (filters.subjectId && !topBarSubjectApplied) count += 1;
     if (filters.rating != null) count += 1;
     if (filters.date) count += 1;
     return count;
-  }, [filters]);
+  }, [filters, hotelId]);
+
+  useEffect(() => {
+    if (!hotelId) return;
+    setFilters((prev) => {
+      if (!shouldApplyTopBarHotelSubject(prev.bookingType)) return prev;
+      return prev.subjectId === hotelId ? prev : { ...prev, subjectId: hotelId };
+    });
+    setDraft((prev) => {
+      if (!shouldApplyTopBarHotelSubject(prev.bookingType)) return prev;
+      return prev.subjectId === hotelId ? prev : { ...prev, subjectId: hotelId };
+    });
+    setPage((prev) => (prev === 0 ? prev : 0));
+  }, [hotelId]);
 
   const loadQueue = useCallback(async () => {
     setLoading(true);
     try {
-      const { subjectLabel: _subjectLabel, ...apiFilters } = filters;
+      const apiFilters = toQueueApiFilters(filters, hotelId);
       const data = await reviewModerationService.getFlagQueue({
         page,
         size: PAGE_SIZE,
@@ -188,7 +243,7 @@ export default function ReviewModerationQueuePage() {
     } finally {
       setLoading(false);
     }
-  }, [filters, page, showToast]);
+  }, [filters, page, showToast, hotelId]);
 
   useEffect(() => {
     void loadQueue();
@@ -212,11 +267,22 @@ export default function ReviewModerationQueuePage() {
     setFilterOpen(false);
   };
 
+  const handleBookingTypeChange = (nextBookingType: string) => {
+    const applyTopBarHotel =
+      !!hotelId && shouldApplyTopBarHotelSubject(nextBookingType);
+    setDraft((prev) => ({
+      ...prev,
+      bookingType: nextBookingType,
+      subjectId: applyTopBarHotel ? hotelId! : "",
+      subjectLabel: applyTopBarHotel ? prev.subjectLabel : "",
+    }));
+  };
+
   const handleExport = async (format: ReportExportFormat) => {
     setExporting(true);
     setExportStatus("QUEUED");
     try {
-      const { subjectLabel: _subjectLabel, ...apiFilters } = filters;
+      const apiFilters = toQueueApiFilters(filters, hotelId);
       await reviewModerationService.exportFlagQueue(
         apiFilters,
         format,
@@ -258,9 +324,15 @@ export default function ReviewModerationQueuePage() {
     filters.customerEmail
       ? { label: "Customer email", value: filters.customerEmail }
       : null,
-    filters.subjectId
+    filters.subjectId &&
+    !(
+      hotelId &&
+      filters.subjectId === hotelId &&
+      shouldApplyTopBarHotelSubject(filters.bookingType)
+    )
       ? {
-          label: "Hotel / Package",
+          label:
+            filters.bookingType === "PACKAGE" ? "Package" : "Hotel",
           value: filters.subjectLabel || "Selected",
         }
       : null,
@@ -579,14 +651,7 @@ export default function ReviewModerationQueuePage() {
           </label>
           <select
             value={draft.bookingType}
-            onChange={(e) =>
-              setDraft((prev) => ({
-                ...prev,
-                bookingType: e.target.value,
-                subjectId: "",
-                subjectLabel: "",
-              }))
-            }
+            onChange={(e) => handleBookingTypeChange(e.target.value)}
             className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
           >
             <option value="">All</option>
@@ -634,14 +699,22 @@ export default function ReviewModerationQueuePage() {
             className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
           />
         </section>
-        <ReviewSubjectLookupField
-          bookingType={draft.bookingType}
-          value={draft.subjectId}
-          selectedLabel={draft.subjectLabel}
-          onChange={({ subjectId, subjectLabel }) =>
-            setDraft((prev) => ({ ...prev, subjectId, subjectLabel }))
-          }
-        />
+        {!(hotelId && shouldApplyTopBarHotelSubject(draft.bookingType)) ? (
+          <ReviewSubjectLookupField
+            bookingType={draft.bookingType || "HOTEL"}
+            value={draft.subjectId}
+            selectedLabel={draft.subjectLabel}
+            onChange={({ subjectId, subjectLabel }) =>
+              setDraft((prev) => ({ ...prev, subjectId, subjectLabel }))
+            }
+          />
+        ) : hotelId ? (
+          <ReviewFilterField label="Hotel">
+            <div className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-700">
+              Using the hotel selected in the top bar
+            </div>
+          </ReviewFilterField>
+        ) : null}
         <section>
           <label className="mb-1 block text-xs font-medium text-slate-600">
             Overall rating

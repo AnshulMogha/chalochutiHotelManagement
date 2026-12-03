@@ -1,5 +1,5 @@
 import { useNavigate } from "react-router";
-import { Button, DataTable, ExportButton } from "@/components/ui";
+import { Button, ClampedHoverText, DataTable, ExportButton } from "@/components/ui";
 import type { GridColDef } from "@mui/x-data-grid";
 import {
   Plus,
@@ -736,12 +736,15 @@ export default function MyPropertiesPage() {
               if (isActiveProperty || !params.row.rejectionReason) {
                 return <span className="text-sm text-slate-400">—</span>;
               }
+              const reason = String(params.row.rejectionReason);
               return (
-                <span className="inline-flex items-start gap-1.5 rounded-md bg-rose-50 px-2 py-1 text-xs font-medium text-rose-800 ring-1 ring-rose-200">
+                <span className="inline-flex w-full min-w-0 items-start gap-1.5 rounded-md bg-rose-50 px-2 py-1 text-xs font-medium text-rose-800 ring-1 ring-rose-200">
                   <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                  <span className="line-clamp-2">
-                    {params.row.rejectionReason}
-                  </span>
+                  <ClampedHoverText
+                    text={reason}
+                    lines={2}
+                    className="text-rose-800"
+                  />
                 </span>
               );
             },

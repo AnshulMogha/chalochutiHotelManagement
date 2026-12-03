@@ -9,7 +9,6 @@ import { isSuperAdmin } from "@/constants/roles";
 import { FormFieldLabel } from "@/components/ui/FormFieldLabel";
 import {
   BasicInfoFormCard,
-  BasicInfoFormDivider,
   BasicInfoFormLoading,
   BasicInfoFormPanel,
 } from "./basicInfoFormUi";
@@ -256,229 +255,273 @@ export function PropertyContactDetailsTab({
         isVisible={toast.isVisible}
         onClose={hideToast}
       />
-      <BasicInfoFormCard>
-        <form onSubmit={handleSubmit}>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            <div className="space-y-6">
-              <div>
-                <FormFieldLabel icon={Phone} theme="green" htmlFor="hotelPhone" required>
-                  Hotel Phone
-                </FormFieldLabel>
-                <Input
-                  id="hotelPhone"
-                  type="tel"
-                  value={formData.hotelPhone}
-                  onChange={(e) =>
-                    handleChange(
-                      "hotelPhone",
-                      e.target.value.replace(/[^\d-]/g, ""),
-                    )
-                  }
-                  error={errors.hotelPhone}
-                  required
-                />
-              </div>
+      <BasicInfoFormCard className="p-4 sm:p-5">
+        <form onSubmit={handleSubmit} className="space-y-4">
+          <div className="grid grid-cols-1 gap-4 xl:grid-cols-2 xl:items-start">
+            <BasicInfoFormPanel className="border-emerald-100 bg-emerald-50/20 p-3 sm:p-3.5">
+              <p className="mb-3 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                Primary hotel contact
+              </p>
+              <div className="space-y-3">
+                <div>
+                  <FormFieldLabel
+                    icon={Phone}
+                    theme="green"
+                    htmlFor="hotelPhone"
+                    required
+                  >
+                    Hotel Phone
+                  </FormFieldLabel>
+                  <Input
+                    id="hotelPhone"
+                    type="tel"
+                    value={formData.hotelPhone}
+                    onChange={(e) =>
+                      handleChange(
+                        "hotelPhone",
+                        e.target.value.replace(/[^\d-]/g, ""),
+                      )
+                    }
+                    error={errors.hotelPhone}
+                    required
+                  />
+                </div>
 
-              <div>
-                <FormFieldLabel icon={Smartphone} theme="emerald" htmlFor="hotelMobile" required>
-                  Hotel Mobile
-                </FormFieldLabel>
-                <Input
-                  id="hotelMobile"
-                  type="tel"
-                  value={formData.hotelMobile}
-                  onChange={(e) =>
-                    handleChange(
-                      "hotelMobile",
-                      e.target.value.replace(/\D/g, ""),
-                    )
-                  }
-                  error={errors.hotelMobile}
-                  maxLength={10}
-                  required
-                />
-                {!errors.hotelMobile && (
-                  <p className="text-xs text-gray-500 mt-1">
-                    Please provide mobile number where you would like to receive
-                    communications (SMS/WhatsApp)
-                  </p>
-                )}
-              </div>
+                <div>
+                  <FormFieldLabel
+                    icon={Smartphone}
+                    theme="emerald"
+                    htmlFor="hotelMobile"
+                    required
+                  >
+                    Hotel Mobile
+                  </FormFieldLabel>
+                  <Input
+                    id="hotelMobile"
+                    type="tel"
+                    value={formData.hotelMobile}
+                    onChange={(e) =>
+                      handleChange(
+                        "hotelMobile",
+                        e.target.value.replace(/\D/g, ""),
+                      )
+                    }
+                    error={errors.hotelMobile}
+                    maxLength={10}
+                    required
+                  />
+                  {!errors.hotelMobile && (
+                    <p className="mt-1 text-[11px] leading-snug text-slate-500">
+                      For SMS / WhatsApp communications
+                    </p>
+                  )}
+                </div>
 
-              <div>
-                <FormFieldLabel icon={Mail} theme="blue" htmlFor="hotelEmail" required>
-                  Hotel Email
-                </FormFieldLabel>
-                <Input
-                  id="hotelEmail"
-                  type="email"
-                  value={formData.hotelEmail}
-                  onChange={(e) => handleChange("hotelEmail", e.target.value)}
-                  error={errors.hotelEmail}
-                  required
-                />
+                <div>
+                  <FormFieldLabel
+                    icon={Mail}
+                    theme="blue"
+                    htmlFor="hotelEmail"
+                    required
+                  >
+                    Hotel Email
+                  </FormFieldLabel>
+                  <Input
+                    id="hotelEmail"
+                    type="email"
+                    value={formData.hotelEmail}
+                    onChange={(e) =>
+                      handleChange("hotelEmail", e.target.value)
+                    }
+                    error={errors.hotelEmail}
+                    required
+                  />
+                </div>
               </div>
-            </div>
+            </BasicInfoFormPanel>
 
-            <div className="space-y-6">
-              <div>
-                <FormFieldLabel icon={Phone} theme="green" htmlFor="phoneList">
-                  Phone List
-                </FormFieldLabel>
-                <Input
-                  id="phoneList"
-                  type="tel"
-                  value={formData.phoneList}
-                  onChange={(e) =>
-                    handleChange(
-                      "phoneList",
-                      e.target.value.replace(/[^\d,-]/g, ""),
-                    )
-                  }
-                  error={errors.phoneList}
-                />
-                {!errors.phoneList && (
-                  <p className="text-xs text-gray-500 mt-1">
-                    Separate two phone numbers with comma ','
-                  </p>
-                )}
-              </div>
+            <BasicInfoFormPanel className="border-cyan-100 bg-cyan-50/20 p-3 sm:p-3.5">
+              <p className="mb-3 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                Additional contacts
+              </p>
+              <div className="space-y-3">
+                <div>
+                  <FormFieldLabel icon={Phone} theme="green" htmlFor="phoneList">
+                    Phone List
+                  </FormFieldLabel>
+                  <Input
+                    id="phoneList"
+                    type="tel"
+                    value={formData.phoneList}
+                    onChange={(e) =>
+                      handleChange(
+                        "phoneList",
+                        e.target.value.replace(/[^\d,-]/g, ""),
+                      )
+                    }
+                    error={errors.phoneList}
+                  />
+                  {!errors.phoneList && (
+                    <p className="mt-1 text-[11px] leading-snug text-slate-500">
+                      Separate numbers with a comma
+                    </p>
+                  )}
+                </div>
 
-              <div>
-                <FormFieldLabel icon={Globe} theme="cyan" htmlFor="websiteList">
-                  Website List
-                </FormFieldLabel>
-                <Input
-                  id="websiteList"
-                  value={formData.websiteList}
-                  onChange={(e) => handleChange("websiteList", e.target.value)}
-                  error={errors.websiteList}
-                  placeholder="www.example.com"
-                />
-                {!errors.websiteList && (
-                  <p className="text-xs text-gray-500 mt-1">
-                    Separate two urls with comma ','
-                  </p>
-                )}
-              </div>
+                <div>
+                  <FormFieldLabel
+                    icon={Globe}
+                    theme="cyan"
+                    htmlFor="websiteList"
+                  >
+                    Website List
+                  </FormFieldLabel>
+                  <Input
+                    id="websiteList"
+                    value={formData.websiteList}
+                    onChange={(e) =>
+                      handleChange("websiteList", e.target.value)
+                    }
+                    error={errors.websiteList}
+                    placeholder="www.example.com"
+                  />
+                  {!errors.websiteList && (
+                    <p className="mt-1 text-[11px] leading-snug text-slate-500">
+                      Separate URLs with a comma
+                    </p>
+                  )}
+                </div>
 
-              <div>
-                <FormFieldLabel icon={Mail} theme="blue" htmlFor="emailList">
-                  Email List
-                </FormFieldLabel>
-                <Input
-                  id="emailList"
-                  type="text"
-                  value={formData.emailList}
-                  onChange={(e) => handleChange("emailList", e.target.value)}
-                  error={errors.emailList}
-                  placeholder="email1@example.com, email2@example.com"
-                />
-                {!errors.emailList && (
-                  <p className="text-xs text-gray-500 mt-1">
-                    Separate two emails with comma ','
-                  </p>
-                )}
+                <div>
+                  <FormFieldLabel icon={Mail} theme="blue" htmlFor="emailList">
+                    Email List
+                  </FormFieldLabel>
+                  <Input
+                    id="emailList"
+                    type="text"
+                    value={formData.emailList}
+                    onChange={(e) => handleChange("emailList", e.target.value)}
+                    error={errors.emailList}
+                    placeholder="email1@example.com, email2@example.com"
+                  />
+                  {!errors.emailList && (
+                    <p className="mt-1 text-[11px] leading-snug text-slate-500">
+                      Separate emails with a comma
+                    </p>
+                  )}
+                </div>
               </div>
-            </div>
+            </BasicInfoFormPanel>
           </div>
 
-          <BasicInfoFormDivider />
-
-          <BasicInfoFormPanel className="border-violet-100 bg-violet-50/30">
-            {!isSuperAdminUser && (
-              <p className="mb-4 text-xs text-gray-500">
-                View only. Only Super Admin can edit owner details.
+          <BasicInfoFormPanel className="border-violet-100 bg-violet-50/30 p-3 sm:p-3.5">
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                Owner details
               </p>
-            )}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {!isSuperAdminUser && (
+                <p className="text-[11px] text-slate-500">
+                  View only · Super Admin can edit
+                </p>
+              )}
+            </div>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div>
-                <FormFieldLabel icon={User} theme="violet" htmlFor="ownerFirstname">
+                <FormFieldLabel
+                  icon={User}
+                  theme="violet"
+                  htmlFor="ownerFirstname"
+                >
                   Owner First Name
                 </FormFieldLabel>
-                  <Input
-                    id="ownerFirstname"
-                    value={formData.ownerFirstname}
-                    onChange={(e) =>
-                      handleChange("ownerFirstname", e.target.value)
-                    }
-                    disabled={!isSuperAdminUser || isSaving}
-                  />
-                </div>
+                <Input
+                  id="ownerFirstname"
+                  value={formData.ownerFirstname}
+                  onChange={(e) =>
+                    handleChange("ownerFirstname", e.target.value)
+                  }
+                  disabled={!isSuperAdminUser || isSaving}
+                />
+              </div>
               <div>
-                <FormFieldLabel icon={User} theme="violet" htmlFor="ownerLastname">
+                <FormFieldLabel
+                  icon={User}
+                  theme="violet"
+                  htmlFor="ownerLastname"
+                >
                   Owner Last Name
                 </FormFieldLabel>
-                  <Input
-                    id="ownerLastname"
-                    value={formData.ownerLastname}
-                    onChange={(e) =>
-                      handleChange("ownerLastname", e.target.value)
-                    }
-                    disabled={!isSuperAdminUser || isSaving}
-                  />
-                </div>
+                <Input
+                  id="ownerLastname"
+                  value={formData.ownerLastname}
+                  onChange={(e) =>
+                    handleChange("ownerLastname", e.target.value)
+                  }
+                  disabled={!isSuperAdminUser || isSaving}
+                />
+              </div>
               <div>
                 <FormFieldLabel icon={Mail} theme="blue" htmlFor="ownerEmail">
                   Owner Email
                 </FormFieldLabel>
-                  <Input
-                    id="ownerEmail"
-                    type="email"
-                    value={formData.ownerEmail}
-                    onChange={(e) => handleChange("ownerEmail", e.target.value)}
-                    disabled={!isSuperAdminUser || isSaving}
-                  />
-                </div>
+                <Input
+                  id="ownerEmail"
+                  type="email"
+                  value={formData.ownerEmail}
+                  onChange={(e) => handleChange("ownerEmail", e.target.value)}
+                  disabled={!isSuperAdminUser || isSaving}
+                />
+              </div>
               <div>
                 <FormFieldLabel icon={Phone} theme="green" htmlFor="ownerPhone">
                   Owner Phone
                 </FormFieldLabel>
-                  <Input
-                    id="ownerPhone"
-                    type="tel"
-                    value={formData.ownerPhone}
-                    onChange={(e) =>
-                      handleChange(
-                        "ownerPhone",
-                        e.target.value.replace(/[^\d-]/g, ""),
-                      )
-                    }
-                    disabled={!isSuperAdminUser || isSaving}
-                  />
-                </div>
+                <Input
+                  id="ownerPhone"
+                  type="tel"
+                  value={formData.ownerPhone}
+                  onChange={(e) =>
+                    handleChange(
+                      "ownerPhone",
+                      e.target.value.replace(/[^\d-]/g, ""),
+                    )
+                  }
+                  disabled={!isSuperAdminUser || isSaving}
+                />
+              </div>
             </div>
           </BasicInfoFormPanel>
 
-          <BasicInfoFormDivider />
-
-          <div>
-            <FormFieldLabel icon={PhoneCall} theme="orange" htmlFor="customerCareNumber" required>
+          <BasicInfoFormPanel className="border-orange-100 bg-orange-50/20 p-3 sm:p-3.5">
+            <FormFieldLabel
+              icon={PhoneCall}
+              theme="orange"
+              htmlFor="customerCareNumber"
+              required
+            >
               Customer Care Number
             </FormFieldLabel>
-              <Input
-                id="customerCareNumber"
-                type="tel"
-                value={formData.customerCareNumber}
-                onChange={(e) =>
-                  handleChange(
-                    "customerCareNumber",
-                    e.target.value.replace(/[^\d,-]/g, ""),
-                  )
-                }
-                error={errors.customerCareNumber}
-                required
-              />
-              {!errors.customerCareNumber && (
-                <p className="text-xs text-gray-500 mt-1">
-                  Please provide mobile number where you would like to receive
-                  communications (SMS/WhatsApp). Separate two phone numbers with
-                  comma ','.
-                </p>
-              )}
-          </div>
+            <Input
+              id="customerCareNumber"
+              type="tel"
+              value={formData.customerCareNumber}
+              onChange={(e) =>
+                handleChange(
+                  "customerCareNumber",
+                  e.target.value.replace(/[^\d,-]/g, ""),
+                )
+              }
+              error={errors.customerCareNumber}
+              required
+            />
+            {!errors.customerCareNumber && (
+              <p className="mt-1 text-[11px] leading-snug text-slate-500">
+                SMS / WhatsApp number. Separate multiple with a comma.
+              </p>
+            )}
+          </BasicInfoFormPanel>
 
-          <div className="mt-8 flex justify-end border-t border-slate-100 pt-6">
+          <div className="flex justify-end border-t border-slate-100 pt-3">
             <Button
               type="submit"
               disabled={isSaving}

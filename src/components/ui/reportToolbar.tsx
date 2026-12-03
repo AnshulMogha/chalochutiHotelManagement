@@ -1,4 +1,11 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
+import { createPortal } from "react-dom";
 import { FileDown, Loader2, RefreshCw, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -143,12 +150,48 @@ export function ToolbarMenu({
   className?: string;
 }) {
   const [open, setOpen] = useState(false);
-  const menuRef = useRef<HTMLDivElement>(null);
+  const [menuPos, setMenuPos] = useState<{ top: number; left: number } | null>(
+    null,
+  );
+  const anchorRef = useRef<HTMLDivElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
+
+  useLayoutEffect(() => {
+    if (!open) {
+      setMenuPos(null);
+      return;
+    }
+    const update = () => {
+      const anchor = anchorRef.current;
+      if (!anchor) return;
+      const rect = anchor.getBoundingClientRect();
+      const panelWidth = panelRef.current?.offsetWidth ?? 224;
+      const margin = 8;
+      const left = Math.max(
+        margin,
+        Math.min(rect.right - panelWidth, window.innerWidth - panelWidth - margin),
+      );
+      const top = rect.bottom + 8;
+      setMenuPos({ top, left });
+    };
+    update();
+    const raf = window.requestAnimationFrame(update);
+    window.addEventListener("resize", update);
+    window.addEventListener("scroll", update, true);
+    return () => {
+      window.cancelAnimationFrame(raf);
+      window.removeEventListener("resize", update);
+      window.removeEventListener("scroll", update, true);
+    };
+  }, [open, items.length]);
 
   useEffect(() => {
     if (!open) return;
     const onPointerDown = (event: MouseEvent) => {
-      if (!menuRef.current?.contains(event.target as Node)) setOpen(false);
+      const target = event.target as Node;
+      if (anchorRef.current?.contains(target)) return;
+      if (panelRef.current?.contains(target)) return;
+      setOpen(false);
     };
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") setOpen(false);
@@ -165,10 +208,42 @@ export function ToolbarMenu({
     if (busy) setOpen(false);
   }, [busy]);
 
+  const menuPanel =
+    open && menuPos ? (
+      <div
+        ref={panelRef}
+        role="menu"
+        style={{ top: menuPos.top, left: menuPos.left }}
+        className="fixed z-[200] w-56 overflow-hidden rounded-xl border border-slate-200/90 bg-white py-1.5 shadow-[0_12px_32px_rgba(15,23,42,0.14)] ring-1 ring-slate-900/5"
+      >
+        {items.map((item) => {
+          const Icon = item.icon;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              role="menuitem"
+              disabled={busy || disabled || item.disabled}
+              onClick={() => {
+                setOpen(false);
+                item.onClick();
+              }}
+              className="flex w-full cursor-pointer items-center gap-2.5 px-3 py-2 text-left text-sm font-medium text-slate-700 transition-colors hover:bg-[#eef2ff] hover:text-[#2f3d95] disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-slate-50 text-slate-500 ring-1 ring-slate-200/80">
+                <Icon className="h-3.5 w-3.5" strokeWidth={2.25} />
+              </span>
+              {item.label}
+            </button>
+          );
+        })}
+      </div>
+    ) : null;
+
   return (
     <div
       className={cn("relative", className)}
-      ref={menuRef}
+      ref={anchorRef}
       {...(excludeFromCapture ? { "data-exclude-from-capture": "true" } : {})}
     >
       <ToolbarIconButton
@@ -181,34 +256,9 @@ export function ToolbarMenu({
         aria-expanded={open}
         onClick={() => setOpen((value) => !value)}
       />
-      {open ? (
-        <div
-          role="menu"
-          className="absolute right-0 z-30 mt-2 w-56 overflow-hidden rounded-xl border border-slate-200/90 bg-white py-1.5 shadow-[0_12px_32px_rgba(15,23,42,0.14)] ring-1 ring-slate-900/5"
-        >
-          {items.map((item) => {
-            const Icon = item.icon;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                role="menuitem"
-                disabled={busy || disabled || item.disabled}
-                onClick={() => {
-                  setOpen(false);
-                  item.onClick();
-                }}
-                className="flex w-full cursor-pointer items-center gap-2.5 px-3 py-2 text-left text-sm font-medium text-slate-700 transition-colors hover:bg-[#eef2ff] hover:text-[#2f3d95] disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-slate-50 text-slate-500 ring-1 ring-slate-200/80">
-                  <Icon className="h-3.5 w-3.5" strokeWidth={2.25} />
-                </span>
-                {item.label}
-              </button>
-            );
-          })}
-        </div>
-      ) : null}
+      {menuPanel && typeof document !== "undefined"
+        ? createPortal(menuPanel, document.body)
+        : null}
     </div>
   );
 }

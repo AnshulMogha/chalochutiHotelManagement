@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/Button";
 import { Toast, useToast } from "@/components/ui/Toast";
 import type { Amenity } from "@/features/properties/types";
 import initializeSelectedAmenities from "@/utils/initializeAmenities";
+import { AmenityCategorySelectAll } from "../AmenityCategorySelectAll";
 
 interface AmenitiesAndRestaurantsTabProps {
   hotelId: string;
@@ -427,16 +428,34 @@ export function AmenitiesAndRestaurantsTab({ hotelId }: AmenitiesAndRestaurantsT
 
                 {/* Amenity grid */}
                 <div className="flex-1 overflow-y-auto bg-gradient-to-b from-white to-[#f8faff]/40 p-4 sm:p-5">
-                  <div className="mb-4 flex items-center justify-between gap-2">
+                  <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
                     <h3 className="text-sm font-semibold text-slate-900">
                       {currentHotelCategory?.categoryName}
                     </h3>
-                    <span className="text-xs text-slate-500">
-                      Tap to toggle ·{" "}
-                      {getHotelCategoryCount(activeHotelCategory).selected} of{" "}
-                      {getHotelCategoryCount(activeHotelCategory).total} in
-                      this category
-                    </span>
+                    <div className="flex flex-wrap items-center gap-3">
+                      <AmenityCategorySelectAll
+                        tone="brand"
+                        itemIds={
+                          currentHotelCategory?.items.map((item) => item.id) ??
+                          []
+                        }
+                        selectedIds={
+                          tempSelectedHotelAmenities[activeHotelCategory] ?? []
+                        }
+                        onChange={(ids) => {
+                          setTempSelectedHotelAmenities((prev) => ({
+                            ...prev,
+                            [activeHotelCategory]: ids,
+                          }));
+                        }}
+                      />
+                      <span className="text-xs text-slate-500">
+                        Tap to toggle ·{" "}
+                        {getHotelCategoryCount(activeHotelCategory).selected} of{" "}
+                        {getHotelCategoryCount(activeHotelCategory).total} in
+                        this category
+                      </span>
+                    </div>
                   </div>
                   <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
                     {currentHotelCategory?.items.map((amenity) => {
@@ -618,9 +637,31 @@ export function AmenitiesAndRestaurantsTab({ hotelId }: AmenitiesAndRestaurantsT
                             </aside>
 
                             <div className="flex-1 overflow-y-auto p-4">
-                              <h3 className="mb-3 text-sm font-semibold text-slate-900">
-                                {currentCategory?.categoryName}
-                              </h3>
+                              <div className="mb-3 flex items-center justify-between gap-2">
+                                <h3 className="text-sm font-semibold text-slate-900">
+                                  {currentCategory?.categoryName}
+                                </h3>
+                                <AmenityCategorySelectAll
+                                  tone="emerald"
+                                  itemIds={
+                                    currentCategory?.items.map(
+                                      (item) => item.id,
+                                    ) ?? []
+                                  }
+                                  selectedIds={
+                                    roomAmenities[activeCategory] ?? []
+                                  }
+                                  onChange={(ids) => {
+                                    setTempRoomAmenitiesMap((prev) => ({
+                                      ...prev,
+                                      [room.roomId]: {
+                                        ...(prev[room.roomId] || {}),
+                                        [activeCategory]: ids,
+                                      },
+                                    }));
+                                  }}
+                                />
+                              </div>
                               <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
                                 {currentCategory?.items.map((amenity) => {
                                   const isSelected = roomAmenities[

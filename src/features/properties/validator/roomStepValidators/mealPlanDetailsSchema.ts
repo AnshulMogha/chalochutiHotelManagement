@@ -1,3 +1,4 @@
+import { getTodayIsoDate } from "@/lib/date";
 import { z } from "zod";
 
 const requiredRate = (message: string, min = 1) =>
@@ -19,11 +20,26 @@ const mealPlanDetailsSchema = z
     endDate: z.string().min(1, "End date is required"),
   })
   .superRefine((data, ctx) => {
+    const today = getTodayIsoDate();
+    if (data.startDate && data.startDate < today) {
+      ctx.addIssue({
+        path: ["startDate"],
+        message: "Start date cannot be in the past",
+        code: "custom",
+      });
+    }
+    if (data.endDate && data.endDate < today) {
+      ctx.addIssue({
+        path: ["endDate"],
+        message: "End date cannot be in the past",
+        code: "custom",
+      });
+    }
     if (data.startDate && data.endDate) {
-      if (new Date(data.startDate) > new Date(data.endDate)) {
+      if (data.startDate > data.endDate) {
         ctx.addIssue({
           path: ["endDate"],
-          message: "End date must be after start date",
+          message: "End date must be on or after start date",
           code: "custom",
         });
       }

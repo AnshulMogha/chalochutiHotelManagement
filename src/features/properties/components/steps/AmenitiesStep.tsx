@@ -11,6 +11,7 @@ import {
   setSelectedHotelAmenities,
   setSelectedHotelAmenity,
 } from "../../state/actionCreators";
+import { AmenityCategorySelectAll } from "../AmenityCategorySelectAll";
 import { useOutletContext, useSearchParams } from "react-router";
 
 // Define amenity categories and their items
@@ -119,10 +120,28 @@ export function AmenitiesStep() {
       {/* Amenities Grid */}
       <div className="flex-1 overflow-y-auto">
         <div className="p-6">
-          <h3 className="text-lg font-semibold text-gray-900 mb-4">
-            {currentCategory?.categoryName}
-          </h3>
-          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-2">
+          <div className="mb-4 flex items-center justify-between gap-2">
+            <h3 className="text-lg font-semibold text-gray-900">
+              {currentCategory?.categoryName}
+            </h3>
+            <AmenityCategorySelectAll
+              itemIds={currentCategory?.items.map((item) => item.id) ?? []}
+              selectedIds={selectedAmenities[activeCategory] ?? []}
+              disabled={!!readOnly}
+              onChange={(ids) => {
+                setFormDataState(
+                  setSelectedHotelAmenities({
+                    selectedAmenities: {
+                      ...selectedAmenities,
+                      [activeCategory]: ids,
+                    },
+                  }),
+                );
+                resetFieldError("amenitiesInfo", activeCategory);
+              }}
+            />
+          </div>
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">
             {currentCategory?.items.map((amenity: AmenityItem) => {
               const isSelected = selectedAmenities[activeCategory]?.includes(
                 amenity.id
@@ -134,20 +153,22 @@ export function AmenitiesStep() {
                   onClick={() => toggleAmenity(amenity.id)}
                   disabled={!!readOnly}
                   className={cn(
-                    "flex items-center gap-1 p-2 rounded-lg border-2 transition-all",
+                    "relative flex min-h-[5.75rem] w-full min-w-0 flex-col items-center gap-2 overflow-hidden rounded-xl border-2 p-3 transition-all",
                     "hover:border-blue-400 hover:bg-blue-50",
                     "focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2",
                     isSelected
-                      ? "border-blue-600 bg-blue-50 text-blue-900"
+                      ? "border-blue-600 bg-blue-50 text-blue-900 shadow-sm"
                       : "border-gray-200 bg-white text-gray-700"
                   )}
                 >
-                  <span className="">{amenity.icon}</span>
-                  <span className="text-xs  flex-1 text-left">
+                  <span className="text-2xl leading-none">{amenity.icon}</span>
+                  <span className="line-clamp-3 w-full break-words text-center text-[11px] font-medium leading-tight">
                     {amenity.label}
                   </span>
                   {isSelected && (
-                    <Check className="w-4 h-4 text-blue-600 shrink-0" />
+                    <span className="absolute right-2 top-2 flex h-5 w-5 items-center justify-center rounded-full bg-blue-600 text-white">
+                      <Check className="h-3 w-3" />
+                    </span>
                   )}
                 </button>
               );

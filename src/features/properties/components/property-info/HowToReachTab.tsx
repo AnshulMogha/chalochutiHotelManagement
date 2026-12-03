@@ -10,7 +10,6 @@ import { canEditBasicInfoHowToReach } from "@/lib/permissions";
 import { FormFieldLabel } from "@/components/ui/FormFieldLabel";
 import {
   BasicInfoFormCard,
-  BasicInfoFormDivider,
   BasicInfoFormLoading,
   BasicInfoFormPanel,
 } from "./basicInfoFormUi";
@@ -430,243 +429,255 @@ export function HowToReachTab({ hotelId }: HowToReachTabProps) {
         isVisible={toast.isVisible}
         onClose={hideToast}
       />
-      <BasicInfoFormCard>
-        <form onSubmit={handleSubmit}>
-          <BasicInfoFormPanel className="border-cyan-100 bg-cyan-50/20">
-            <div className="mb-4 flex flex-wrap items-center justify-end gap-3">
-              {canEditHowToReach && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={handleUseCurrentLocation}
-                  className="border-cyan-200 text-cyan-700 hover:bg-cyan-50"
-                >
-                  <Navigation className="w-4 h-4 mr-2" />
-                  Use Current Location
-                </Button>
+      <BasicInfoFormCard className="p-4 sm:p-5">
+        <form onSubmit={handleSubmit} className="space-y-4">
+          <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] xl:items-start">
+            <BasicInfoFormPanel className="border-cyan-100 bg-cyan-50/30 p-3 sm:p-3.5">
+              <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
+                <FormFieldLabel icon={Search} theme="cyan" className="mb-0">
+                  Search Location
+                </FormFieldLabel>
+                {canEditHowToReach && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={handleUseCurrentLocation}
+                    className="h-8 border-cyan-200 px-2.5 text-xs text-cyan-700 hover:bg-cyan-50"
+                  >
+                    <Navigation className="mr-1.5 h-3.5 w-3.5" />
+                    Use Current Location
+                  </Button>
+                )}
+              </div>
+              {errors.location_coords && (
+                <p className="mb-2 text-sm text-red-600" role="alert">
+                  {errors.location_coords}
+                </p>
               )}
-            </div>
-            {errors.location_coords && (
-              <p className="mb-3 text-sm text-red-600" role="alert">
-                {errors.location_coords}
-              </p>
-            )}
 
-            <div className="space-y-3">
-              <FormFieldLabel icon={Search} theme="cyan">
-                Search Location
-              </FormFieldLabel>
-              <div className="relative" ref={dropdownRef}>
-                <div className="relative w-full rounded-lg border border-slate-200 bg-white px-3 py-2 shadow-sm">
-                  <input
-                    type="text"
-                    value={searchValue}
-                    onChange={(e) => handleSearchInput(e.target.value)}
-                    placeholder="Search for a location..."
-                    className="w-full outline-none pr-8"
-                    readOnly={!canEditHowToReach}
-                    disabled={!canEditHowToReach}
-                  />
-                  {searchValue && (
-                    <button
-                      onClick={clearSearch}
-                      className="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
-                      type="button"
-                    >
-                      <X className="w-4 h-4" />
-                    </button>
+              <div className="space-y-2.5">
+                <div className="relative" ref={dropdownRef}>
+                  <div className="relative w-full rounded-lg border border-slate-200 bg-white px-3 py-1.5 shadow-sm">
+                    <input
+                      type="text"
+                      value={searchValue}
+                      onChange={(e) => handleSearchInput(e.target.value)}
+                      placeholder="Search for a location..."
+                      className="w-full py-0.5 pr-8 text-sm outline-none"
+                      readOnly={!canEditHowToReach}
+                      disabled={!canEditHowToReach}
+                    />
+                    {searchValue && (
+                      <button
+                        onClick={clearSearch}
+                        className="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
+                        type="button"
+                      >
+                        <X className="h-4 w-4" />
+                      </button>
+                    )}
+                  </div>
+
+                  {showDropdown && (
+                    <div className="absolute z-50 mt-1 max-h-52 w-full overflow-y-auto rounded-md border bg-white shadow-lg">
+                      {isSearchLoading ? (
+                        <div className="px-3 py-2.5 text-sm text-gray-500">
+                          Searching...
+                        </div>
+                      ) : suggestions.length > 0 ? (
+                        suggestions.map((suggestion) => (
+                          <div
+                            key={suggestion.placeId}
+                            className="cursor-pointer border-b px-3 py-2 last:border-b-0 hover:bg-gray-100"
+                            onClick={() => void handleSelectPlace(suggestion)}
+                          >
+                            <div className="text-sm font-medium">
+                              {suggestion.mainText?.text ||
+                                suggestion.text.text}
+                            </div>
+                            <div className="text-xs text-gray-500">
+                              {suggestion.secondaryText?.text || ""}
+                            </div>
+                          </div>
+                        ))
+                      ) : (
+                        <div className="px-3 py-2.5 text-sm text-gray-500">
+                          No results found
+                        </div>
+                      )}
+                    </div>
                   )}
                 </div>
 
-                {/* DROPDOWN SUGGESTIONS */}
-                {showDropdown && (
-                  <div className="absolute z-50 w-full bg-white border rounded-md shadow-lg max-h-60 overflow-y-auto mt-1">
-                    {isSearchLoading ? (
-                      <div className="px-4 py-3 text-gray-500 text-sm">
-                        Searching...
-                      </div>
-                    ) : suggestions.length > 0 ? (
-                      suggestions.map((suggestion) => (
-                        <div
-                          key={suggestion.placeId}
-                          className="px-4 py-2 hover:bg-gray-100 cursor-pointer border-b last:border-b-0"
-                          onClick={() => void handleSelectPlace(suggestion)}
-                        >
-                          <div className="font-medium text-sm">
-                            {suggestion.mainText?.text || suggestion.text.text}
-                          </div>
-                          <div className="text-xs text-gray-500">
-                            {suggestion.secondaryText?.text || ""}
-                          </div>
-                        </div>
-                      ))
-                    ) : (
-                      <div className="px-4 py-3 text-gray-500 text-sm">
-                        No results found
-                      </div>
-                    )}
+                {isLoaded && (
+                  <div className="overflow-hidden rounded-lg border border-slate-200 shadow-sm">
+                    <GoogleMap
+                      mapContainerStyle={{
+                        height: "280px",
+                        width: "100%",
+                      }}
+                      zoom={
+                        locationData.latitude && locationData.longitude
+                          ? 14
+                          : 10
+                      }
+                      center={{
+                        lat: locationData.latitude || DEFAULT_CENTER.lat,
+                        lng: locationData.longitude || DEFAULT_CENTER.lng,
+                      }}
+                      onClick={onMapClick}
+                      options={{
+                        disableDefaultUI: false,
+                        clickableIcons: canEditHowToReach,
+                      }}
+                    >
+                      {locationData.latitude && locationData.longitude && (
+                        <Marker
+                          position={{
+                            lat: locationData.latitude,
+                            lng: locationData.longitude,
+                          }}
+                          draggable={canEditHowToReach}
+                          onDragEnd={onMarkerDragEnd}
+                        />
+                      )}
+                    </GoogleMap>
                   </div>
                 )}
               </div>
+            </BasicInfoFormPanel>
 
-              {isLoaded && (
-                <div className="overflow-hidden rounded-lg border border-slate-200 shadow-sm">
-                <GoogleMap
-                  mapContainerStyle={{ height: "400px", width: "100%" }}
-                  zoom={
-                    locationData.latitude && locationData.longitude ? 14 : 10
-                  }
-                  center={{
-                    lat: locationData.latitude || DEFAULT_CENTER.lat,
-                    lng: locationData.longitude || DEFAULT_CENTER.lng,
-                  }}
-                  onClick={onMapClick}
-                  options={{
-                    disableDefaultUI: false,
-                    clickableIcons: canEditHowToReach,
-                  }}
-                >
-                  {locationData.latitude && locationData.longitude && (
-                    <Marker
-                      position={{
-                        lat: locationData.latitude,
-                        lng: locationData.longitude,
-                      }}
-                      draggable={canEditHowToReach}
-                      onDragEnd={onMarkerDragEnd}
-                    />
-                  )}
-                </GoogleMap>
-                </div>
-              )}
-            </div>
-          </BasicInfoFormPanel>
-
-          <BasicInfoFormDivider />
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            <Input
-              label="Country"
-              labelIcon={Globe}
-              labelIconTheme="cyan"
-              value={locationData.country}
-              onChange={(e) => handleChange("location_country", e.target.value)}
-              error={errors.location_country}
-              readOnly={!canEditHowToReach}
-              className={!canEditHowToReach ? "bg-gray-50" : ""}
-              required={canEditHowToReach}
-            />
-
-            <Input
-              label="State"
-              labelIcon={MapPin}
-              labelIconTheme="rose"
-              value={locationData.state}
-              onChange={(e) => handleChange("location_state", e.target.value)}
-              error={errors.location_state}
-              readOnly={!canEditHowToReach}
-              className={!canEditHowToReach ? "bg-gray-50" : ""}
-              required={canEditHowToReach}
-            />
-
-            <div>
-              <div className="mb-1 flex items-center justify-between">
-                <FormFieldLabel
-                  icon={MapPin}
-                  theme="rose"
-                  required={canEditHowToReach}
-                  className="mb-0"
-                >
-                  City
-                </FormFieldLabel>
-                {canEditHowToReach && (
-                  <label className="flex w-fit items-center gap-2 text-sm text-gray-600 select-none cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={isCityEditable}
-                      onChange={(e) => setIsCityEditable(e.target.checked)}
-                      className="h-4 w-4 rounded border-gray-300 text-[#2f3d95] focus:ring-[#2f3d95]"
-                    />
-                    Edit city manually
-                  </label>
-                )}
-              </div>
-              <Input
-                value={locationData.city}
-                onChange={(e) => handleChange("location_city", e.target.value)}
-                error={errors.location_city}
-                readOnly={!canEditHowToReach || !isCityEditable}
-                className={
-                  !canEditHowToReach || !isCityEditable ? "bg-gray-50" : ""
-                }
-              />
-            </div>
-
-            <Input
-              label="Pincode"
-              labelIcon={Hash}
-              labelIconTheme="indigo"
-              value={locationData.pincode}
-              onChange={(e) =>
-                handleChange(
-                  "location_pincode",
-                  e.target.value.replace(/\D/g, ""),
-                )
-              }
-              maxLength={6}
-              error={errors.location_pincode}
-              readOnly={!canEditHowToReach}
-              className={!canEditHowToReach ? "bg-gray-50" : ""}
-              required={canEditHowToReach}
-            />
-          </div>
-
-          <BasicInfoFormDivider />
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              <Input
-                label="Address"
-                labelIcon={Home}
-                labelIconTheme="amber"
-                value={addressData.houseBuildingApartmentNo}
-                onChange={(e) =>
-                  handleChange("houseBuildingApartmentNo", e.target.value)
-                }
-                error={errors.houseBuildingApartmentNo}
-                readOnly={!canEditHowToReach}
-                className={!canEditHowToReach ? "bg-gray-50" : ""}
-                required={canEditHowToReach}
-              />
-
-              <Input
-                label="Locality / Area / Street"
-                labelIcon={MapPin}
-                labelIconTheme="violet"
-                value={addressData.localityAreaStreetSector}
-                onChange={(e) =>
-                  handleChange("localityAreaStreetSector", e.target.value)
-                }
-                error={errors.localityAreaStreetSector}
-                readOnly={!canEditHowToReach}
-                className={!canEditHowToReach ? "bg-gray-50" : ""}
-                required={canEditHowToReach}
-              />
-
-              <div className="md:col-span-2">
+            <div className="space-y-3 rounded-xl border border-slate-100 bg-white p-3 sm:p-3.5">
+              <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                Address details
+              </p>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <Input
-                  label="Landmark"
-                  labelIcon={MapPin}
-                  labelIconTheme="orange"
-                  value={addressData.landmark}
-                  onChange={(e) => handleChange("landmark", e.target.value)}
+                  label="Country"
+                  labelIcon={Globe}
+                  labelIconTheme="cyan"
+                  value={locationData.country}
+                  onChange={(e) =>
+                    handleChange("location_country", e.target.value)
+                  }
+                  error={errors.location_country}
                   readOnly={!canEditHowToReach}
                   className={!canEditHowToReach ? "bg-gray-50" : ""}
+                  required={canEditHowToReach}
                 />
+
+                <Input
+                  label="State"
+                  labelIcon={MapPin}
+                  labelIconTheme="rose"
+                  value={locationData.state}
+                  onChange={(e) =>
+                    handleChange("location_state", e.target.value)
+                  }
+                  error={errors.location_state}
+                  readOnly={!canEditHowToReach}
+                  className={!canEditHowToReach ? "bg-gray-50" : ""}
+                  required={canEditHowToReach}
+                />
+
+                <div>
+                  <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
+                    <FormFieldLabel
+                      icon={MapPin}
+                      theme="rose"
+                      required={canEditHowToReach}
+                      className="mb-0"
+                    >
+                      City
+                    </FormFieldLabel>
+                    {canEditHowToReach && (
+                      <label className="flex w-fit cursor-pointer select-none items-center gap-1.5 text-xs text-gray-600">
+                        <input
+                          type="checkbox"
+                          checked={isCityEditable}
+                          onChange={(e) => setIsCityEditable(e.target.checked)}
+                          className="h-3.5 w-3.5 rounded border-gray-300 text-[#2f3d95] focus:ring-[#2f3d95]"
+                        />
+                        Edit manually
+                      </label>
+                    )}
+                  </div>
+                  <Input
+                    value={locationData.city}
+                    onChange={(e) =>
+                      handleChange("location_city", e.target.value)
+                    }
+                    error={errors.location_city}
+                    readOnly={!canEditHowToReach || !isCityEditable}
+                    className={
+                      !canEditHowToReach || !isCityEditable ? "bg-gray-50" : ""
+                    }
+                  />
+                </div>
+
+                <Input
+                  label="Pincode"
+                  labelIcon={Hash}
+                  labelIconTheme="indigo"
+                  value={locationData.pincode}
+                  onChange={(e) =>
+                    handleChange(
+                      "location_pincode",
+                      e.target.value.replace(/\D/g, ""),
+                    )
+                  }
+                  maxLength={6}
+                  error={errors.location_pincode}
+                  readOnly={!canEditHowToReach}
+                  className={!canEditHowToReach ? "bg-gray-50" : ""}
+                  required={canEditHowToReach}
+                />
+
+                <Input
+                  label="Address"
+                  labelIcon={Home}
+                  labelIconTheme="amber"
+                  value={addressData.houseBuildingApartmentNo}
+                  onChange={(e) =>
+                    handleChange("houseBuildingApartmentNo", e.target.value)
+                  }
+                  error={errors.houseBuildingApartmentNo}
+                  readOnly={!canEditHowToReach}
+                  className={!canEditHowToReach ? "bg-gray-50" : ""}
+                  required={canEditHowToReach}
+                />
+
+                <Input
+                  label="Locality / Area / Street"
+                  labelIcon={MapPin}
+                  labelIconTheme="violet"
+                  value={addressData.localityAreaStreetSector}
+                  onChange={(e) =>
+                    handleChange("localityAreaStreetSector", e.target.value)
+                  }
+                  error={errors.localityAreaStreetSector}
+                  readOnly={!canEditHowToReach}
+                  className={!canEditHowToReach ? "bg-gray-50" : ""}
+                  required={canEditHowToReach}
+                />
+
+                <div className="sm:col-span-2">
+                  <Input
+                    label="Landmark"
+                    labelIcon={MapPin}
+                    labelIconTheme="orange"
+                    value={addressData.landmark}
+                    onChange={(e) => handleChange("landmark", e.target.value)}
+                    readOnly={!canEditHowToReach}
+                    className={!canEditHowToReach ? "bg-gray-50" : ""}
+                  />
+                </div>
               </div>
+            </div>
           </div>
 
           {canEditHowToReach && (
-            <div className="mt-8 flex justify-end border-t border-slate-100 pt-6">
+            <div className="flex justify-end border-t border-slate-100 pt-3">
               <Button
                 type="submit"
                 disabled={isSaving}
