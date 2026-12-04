@@ -12,6 +12,8 @@ import type {
   PreviewParams,
   QueueListParams,
   QueueListResponse,
+  SettlementBulkApproveResponse,
+  SettlementBulkReleaseResponse,
   SettlementDetail,
   SettlementMisParams,
   SettlementMisResponse,
@@ -206,6 +208,76 @@ function normalizeQueueResponse(raw: Record<string, unknown>): QueueListResponse
     totalPages: computeTotalPages(raw),
     pendingCount:
       raw.pendingCount != null ? Number(raw.pendingCount) : undefined,
+    totalPayableAmount: money(raw.totalPayableAmount),
+  };
+}
+
+function normalizeBulkFailures(
+  failedRaw: unknown[],
+  fallbackCode: string,
+  fallbackMessage: string,
+) {
+  return failedRaw.map((item) => {
+    const obj = (item && typeof item === "object" ? item : {}) as Record<
+      string,
+      unknown
+    >;
+    return {
+      settlementNo: String(obj.settlementNo || ""),
+      code: String(obj.code || fallbackCode),
+      message: String(obj.message || fallbackMessage),
+    };
+  });
+}
+
+function normalizeBulkRelease(
+  raw: Record<string, unknown>,
+): SettlementBulkReleaseResponse {
+  const succeededRaw = Array.isArray(raw.succeeded) ? raw.succeeded : [];
+  const failedRaw = Array.isArray(raw.failed) ? raw.failed : [];
+  return {
+    succeeded: succeededRaw.map((item) => {
+      const obj = (item && typeof item === "object" ? item : {}) as Record<
+        string,
+        unknown
+      >;
+      return {
+        settlementId: String(obj.settlementId || obj.settlementNo || ""),
+        status: String(obj.status || "PAYMENT_QUEUED"),
+        message: (obj.message as string | null) ?? null,
+      };
+    }),
+    failed: normalizeBulkFailures(
+      failedRaw,
+      "RELEASE_FAILED",
+      "Unable to queue settlement for payout.",
+    ),
+  };
+}
+
+function normalizeBulkApprove(
+  raw: Record<string, unknown>,
+): SettlementBulkApproveResponse {
+  const succeededRaw = Array.isArray(raw.succeeded) ? raw.succeeded : [];
+  const failedRaw = Array.isArray(raw.failed) ? raw.failed : [];
+  return {
+    succeeded: succeededRaw.map((item) => {
+      const obj = (item && typeof item === "object" ? item : {}) as Record<
+        string,
+        unknown
+      >;
+      return {
+        settlementId: String(obj.settlementId || obj.settlementNo || ""),
+        status: String(obj.status || "APPROVED"),
+        approvedBy: (obj.approvedBy as string | null) ?? null,
+        approvedAt: (obj.approvedAt as string | null) ?? null,
+      };
+    }),
+    failed: normalizeBulkFailures(
+      failedRaw,
+      "APPROVE_FAILED",
+      "Unable to approve settlement.",
+    ),
   };
 }
 
@@ -434,6 +506,8 @@ function normalizeWorkbench(payload: Record<string, unknown>): WorkbenchResponse
     size: Number(payload.size ?? 20),
     totalElements: Number(payload.totalElements ?? 0),
     totalPages: computeTotalPages(payload),
+    readyCount: Number(payload.readyCount ?? 0),
+    readyPayableAmount: money(payload.readyPayableAmount),
   };
 }
 
@@ -546,6 +620,16 @@ export const settlementService = {
     return toResult(response, normalizeSettlementSummary);
   },
 
+  async approveBulk(
+    settlementNos: string[],
+  ): Promise<SettlementApiResult<SettlementBulkApproveResponse>> {
+    const response = await apiClient.post<
+      | ApiSuccessResponse<SettlementBulkApproveResponse>
+      | SettlementBulkApproveResponse
+    >(API_ENDPOINTS.SETTLEMENT.APPROVE_BULK, { settlementNos });
+    return toResult(response, normalizeBulkApprove);
+  },
+
   async reject(
     settlementNo: string,
     reason: string,
@@ -563,6 +647,16 @@ export const settlementService = {
       ApiSuccessResponse<SettlementSummary> | SettlementSummary
     >(API_ENDPOINTS.SETTLEMENT.RELEASE_PAYMENT(settlementNo));
     return toResult(response, normalizeSettlementSummary);
+  },
+
+  async releasePaymentsBulk(
+    settlementNos: string[],
+  ): Promise<SettlementApiResult<SettlementBulkReleaseResponse>> {
+    const response = await apiClient.post<
+      | ApiSuccessResponse<SettlementBulkReleaseResponse>
+      | SettlementBulkReleaseResponse
+    >(API_ENDPOINTS.SETTLEMENT.RELEASE_PAYMENT_BULK, { settlementNos });
+    return toResult(response, normalizeBulkRelease);
   },
 
   async retryPayment(

@@ -864,10 +864,12 @@ export const API_ENDPOINTS = {
       `/admin/settlements/${encodeURIComponent(settlementNo)}`,
     APPROVE: (settlementNo: string) =>
       `/admin/settlements/${encodeURIComponent(settlementNo)}/approve`,
+    APPROVE_BULK: "/admin/settlements/approve/bulk",
     REJECT: (settlementNo: string) =>
       `/admin/settlements/${encodeURIComponent(settlementNo)}/reject`,
     RELEASE_PAYMENT: (settlementNo: string) =>
       `/admin/settlements/${encodeURIComponent(settlementNo)}/release-payment`,
+    RELEASE_PAYMENT_BULK: "/admin/settlements/release-payment/bulk",
     RETRY_PAYMENT: (settlementNo: string) =>
       `/admin/settlements/${encodeURIComponent(settlementNo)}/retry-payment`,
     STATUS_HISTORY: (settlementNo: string) =>

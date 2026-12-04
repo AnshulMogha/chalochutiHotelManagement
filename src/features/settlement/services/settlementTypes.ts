@@ -85,6 +85,10 @@ export interface WorkbenchResponse {
   size: number;
   totalElements: number;
   totalPages: number;
+  /** Suppliers with bank verified + ready (full filtered set, not page-only). */
+  readyCount: number;
+  /** Payable sum for ready suppliers (full filtered set from API). */
+  readyPayableAmount: MoneyAmount | null;
 }
 
 export interface WorkbenchParams {
@@ -213,6 +217,35 @@ export interface QueueListResponse {
   totalElements: number;
   totalPages: number;
   pendingCount?: number;
+  /** Sum of payable across the full filtered queue (from API). */
+  totalPayableAmount?: MoneyAmount | null;
+}
+
+export interface SettlementBulkActionFailure {
+  settlementNo: string;
+  code: string;
+  message: string;
+}
+
+export interface SettlementBulkReleaseFailure extends SettlementBulkActionFailure {}
+
+export interface SettlementBulkReleaseResponse {
+  succeeded: Array<{
+    settlementId: string;
+    status: SettlementStatus | string;
+    message?: string | null;
+  }>;
+  failed: SettlementBulkActionFailure[];
+}
+
+export interface SettlementBulkApproveResponse {
+  succeeded: Array<{
+    settlementId: string;
+    status: SettlementStatus | string;
+    approvedBy?: string | null;
+    approvedAt?: string | null;
+  }>;
+  failed: SettlementBulkActionFailure[];
 }
 
 export interface SettlementMisSummary {

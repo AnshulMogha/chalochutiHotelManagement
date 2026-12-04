@@ -25,6 +25,7 @@ import { settlementService } from "../services/settlementService";
 import {
   SETTLEMENT_COMPONENTS,
   SETTLEMENT_CYCLES,
+  type MoneyAmount,
   type SettlementComponent,
   type SettlementCycle,
   type WorkbenchRow,
@@ -151,6 +152,9 @@ export default function SettlementWorkbenchPage() {
   const [rows, setRows] = useState<WorkbenchRow[]>([]);
   const [totalPages, setTotalPages] = useState(0);
   const [totalElements, setTotalElements] = useState(0);
+  const [readyCount, setReadyCount] = useState(0);
+  const [readyPayableAmount, setReadyPayableAmount] =
+    useState<MoneyAmount | null>(null);
   const [exporting, setExporting] = useState(false);
   const [exportStatus, setExportStatus] = useState<ExportJobStatus | null>(
     null,
@@ -185,11 +189,15 @@ export default function SettlementWorkbenchPage() {
       setRows(response.data.content);
       setTotalPages(response.data.totalPages);
       setTotalElements(response.data.totalElements);
+      setReadyCount(response.data.readyCount);
+      setReadyPayableAmount(response.data.readyPayableAmount);
     } catch (error) {
       showToast(extractErrorMessage(error), "error");
       setRows([]);
       setTotalPages(0);
       setTotalElements(0);
+      setReadyCount(0);
+      setReadyPayableAmount(null);
     } finally {
       setLoading(false);
     }
@@ -206,12 +214,18 @@ export default function SettlementWorkbenchPage() {
     let pendingExists = 0;
     let payableTotal = 0;
     for (const row of rows) {
+      const payable = row.payableAmount?.amount ?? 0;
       if (row.settlementReady) ready += 1;
       if (!row.bankVerified) bankIssues += 1;
       if (row.existingDraft) pendingExists += 1;
-      payableTotal += row.payableAmount?.amount ?? 0;
+      payableTotal += payable;
     }
-    return { ready, bankIssues, pendingExists, payableTotal };
+    return {
+      ready,
+      bankIssues,
+      pendingExists,
+      payableTotal,
+    };
   }, [rows]);
 
   const runSearch = (event?: FormEvent) => {
@@ -673,7 +687,7 @@ export default function SettlementWorkbenchPage() {
               <ReportAppliedFilters items={appliedFilterItems} />
             </div>
 
-            <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
+            <div className="grid grid-cols-2 gap-2 lg:grid-cols-3 xl:grid-cols-5">
               <SettlementReportStatCard
                 label="Suppliers"
                 value={loading ? "…" : totalElements.toLocaleString("en-IN")}
@@ -685,6 +699,26 @@ export default function SettlementWorkbenchPage() {
                 value={loading ? "…" : pageSummary.ready}
                 icon={ShieldCheck}
                 tone="emerald"
+              />
+              <SettlementReportStatCard
+                label="Ready payable"
+                value={
+                  loading
+                    ? "…"
+                    : formatFinanceMoney({
+                        amount: readyPayableAmount?.amount ?? 0,
+                        currency: readyPayableAmount?.currency || "INR",
+                      })
+                }
+                icon={Landmark}
+                tone="sky"
+                sub={
+                  loading
+                    ? undefined
+                    : readyCount
+                      ? `${readyCount.toLocaleString("en-IN")} verified & ready`
+                      : "No verified ready suppliers"
+                }
               />
               <SettlementReportStatCard
                 label="Bank issues"

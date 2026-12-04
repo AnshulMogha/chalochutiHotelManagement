@@ -226,10 +226,14 @@ export default function SettlementPreviewPage() {
       showToast("Select at least one booking to generate a settlement.", "error");
       return;
     }
+    // Full selection must omit bookingReferences so fingerprint matches the
+    // original GET /preview (selectionKey ""). Sending all refs makes create
+    // treat it as a subset and return SETTLEMENT_PREVIEW_STALE.
+    const subsetSelected = !allSelected;
     setGenerating(true);
     try {
       let fingerprint = preview.previewFingerprint;
-      if (!allSelected) {
+      if (subsetSelected) {
         const refreshed = await settlementService.getPreview({
           supplierId,
           component,
@@ -247,7 +251,7 @@ export default function SettlementPreviewPage() {
         fromDate: fromDate || null,
         toDate: toDate || null,
         previewFingerprint: fingerprint,
-        bookingReferences,
+        bookingReferences: subsetSelected ? bookingReferences : undefined,
       });
       const settlementNo =
         result.data.settlementNo || result.data.settlementId;

@@ -458,9 +458,17 @@ export default function SettlementDetailPage() {
               run: () => settlementService.approve(id),
               successMsg: "Settlement approved",
             },
+            "bulk-approve": {
+              run: async () => undefined,
+              successMsg: "",
+            },
             release: {
               run: () => settlementService.releasePayment(id),
               successMsg: "Payment queued",
+            },
+            "bulk-release": {
+              run: async () => undefined,
+              successMsg: "",
             },
             retry: {
               run: () => settlementService.retryPayment(id),

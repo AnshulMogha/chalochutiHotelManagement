@@ -1,13 +1,16 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useLocation } from "react-router";
 import { ROUTES } from "@/constants";
+import { canApproveSupplierSettlement } from "@/constants/roles";
+import { useAuth } from "@/hooks/useAuth";
 import { Toast, useToast } from "@/components/ui/Toast";
 import { ExportButton } from "@/components/ui/ExportButton";
 import { DataTable, formatListCount } from "@/components/ui";
-import type { GridColDef } from "@mui/x-data-grid";
+import type { GridColDef, GridRowSelectionModel } from "@mui/x-data-grid";
 import { extractErrorMessage } from "@/features/reports/components/ReportJsonPanel";
 import {
   exportStatusLabel,
+  formatFinanceMoney,
   formatReportDateTime,
   formatStatusLabel,
   validateOptionalDateRange,
@@ -25,25 +28,39 @@ import type {
 import { settlementService } from "../services/settlementService";
 import {
   SETTLEMENT_COMPONENTS,
+  type MoneyAmount,
   type SettlementSummary,
 } from "../services/settlementTypes";
 import {
+  SettlementActionConfirmDialog,
   SettlementFilterDrawer,
   SettlementFilterField,
   SettlementMoney,
   SettlementPageShell,
   SettlementRefreshButton,
+  SettlementReportStatCard,
   SettlementStatusBadge,
   formatSettlementPeriod,
+  type SettlementConfirmAction,
 } from "../components/settlementUi";
 import {
   CheckCircle2,
   ClipboardList,
   Eye,
+  IndianRupee,
   RotateCcw,
+  Send,
 } from "lucide-react";
 
+function isActionBusyMode(mode: QueueMode) {
+  return mode === "pending" || mode === "approved";
+}
+
 const PAGE_SIZE = 20;
+const EMPTY_SELECTION: GridRowSelectionModel = {
+  type: "include",
+  ids: new Set(),
+};
 
 type QueueMode = "pending" | "approved" | "rejected";
 
@@ -88,6 +105,8 @@ function getMode(pathname: string): QueueMode {
 export default function SettlementQueuePage() {
   const location = useLocation();
   const mode = getMode(location.pathname);
+  const { user } = useAuth();
+  const canFinanceAct = canApproveSupplierSettlement(user?.roles);
   const { toast, showToast, hideToast } = useToast();
 
   const [applied, setApplied] = useState<QueueFilterDraft>(DEFAULT_QUEUE_FILTERS);
@@ -98,6 +117,14 @@ export default function SettlementQueuePage() {
   const [rows, setRows] = useState<SettlementSummary[]>([]);
   const [totalPages, setTotalPages] = useState(0);
   const [totalElements, setTotalElements] = useState(0);
+  const [totalPayableAmount, setTotalPayableAmount] =
+    useState<MoneyAmount | null>(null);
+  const [rowSelectionModel, setRowSelectionModel] =
+    useState<GridRowSelectionModel>(EMPTY_SELECTION);
+  const [confirmAction, setConfirmAction] =
+    useState<SettlementConfirmAction | null>(null);
+  const [singleActionId, setSingleActionId] = useState<string | null>(null);
+  const [actionBusy, setActionBusy] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [exportStatus, setExportStatus] = useState<ExportJobStatus | null>(null);
 
@@ -218,26 +245,58 @@ export default function SettlementQueuePage() {
         ),
       });
     }
+    const showRowAction =
+      canFinanceAct && (mode === "approved" || mode === "pending");
     base.push({
       field: "actions",
       headerName: "Actions",
-      width: 110,
+      width: showRowAction ? 210 : 110,
       sortable: false,
       renderCell: (params) => {
         const id = params.row.settlementId || params.row.settlementNo || "";
         return (
-          <Link
-            to={ROUTES.SETTLEMENT.DETAIL(id)}
-            className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2 py-1 text-xs font-semibold text-slate-700"
-          >
-            <Eye className="h-3.5 w-3.5" />
-            View
-          </Link>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <Link
+              to={ROUTES.SETTLEMENT.DETAIL(id)}
+              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2 py-1 text-xs font-semibold text-slate-700"
+            >
+              <Eye className="h-3.5 w-3.5" />
+              View
+            </Link>
+            {mode === "pending" && canFinanceAct ? (
+              <button
+                type="button"
+                disabled={actionBusy}
+                onClick={() => {
+                  setSingleActionId(id);
+                  setConfirmAction("approve");
+                }}
+                className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2 py-1 text-xs font-semibold text-white disabled:opacity-50"
+              >
+                <CheckCircle2 className="h-3.5 w-3.5" />
+                Approve
+              </button>
+            ) : null}
+            {mode === "approved" && canFinanceAct ? (
+              <button
+                type="button"
+                disabled={actionBusy}
+                onClick={() => {
+                  setSingleActionId(id);
+                  setConfirmAction("release");
+                }}
+                className="inline-flex items-center gap-1 rounded-lg bg-[#2f3d95] px-2 py-1 text-xs font-semibold text-white disabled:opacity-50"
+              >
+                <Send className="h-3.5 w-3.5" />
+                Release
+              </button>
+            ) : null}
+          </div>
         );
       },
     });
     return base;
-  }, [mode]);
+  }, [actionBusy, canFinanceAct, mode]);
 
   const activeFilterCount = useMemo(
     () =>
@@ -279,9 +338,13 @@ export default function SettlementQueuePage() {
       setRows(response.data.content);
       setTotalPages(response.data.totalPages);
       setTotalElements(response.data.totalElements);
+      setTotalPayableAmount(response.data.totalPayableAmount ?? null);
+      setRowSelectionModel(EMPTY_SELECTION);
     } catch (error) {
       showToast(extractErrorMessage(error), "error");
       setRows([]);
+      setTotalPayableAmount(null);
+      setRowSelectionModel(EMPTY_SELECTION);
     } finally {
       setLoading(false);
     }
@@ -291,6 +354,21 @@ export default function SettlementQueuePage() {
     page,
     showToast,
   ]);
+
+  const selectedSettlementNos = useMemo(() => {
+    if (rowSelectionModel.type !== "include") return [] as string[];
+    return Array.from(rowSelectionModel.ids).map((id) => String(id));
+  }, [rowSelectionModel]);
+
+  const selectedPayableTotal = useMemo(() => {
+    if (!selectedSettlementNos.length) return 0;
+    const selected = new Set(selectedSettlementNos);
+    return rows.reduce((sum, row) => {
+      const id = row.settlementId || row.settlementNo || "";
+      if (!selected.has(id)) return sum;
+      return sum + (row.payableAmount?.amount ?? 0);
+    }, 0);
+  }, [rows, selectedSettlementNos]);
 
   const openFilterDrawer = () => {
     setDraft(applied);
@@ -361,11 +439,88 @@ export default function SettlementQueuePage() {
 
   useEffect(() => {
     setPage(0);
+    setRowSelectionModel(EMPTY_SELECTION);
+    setConfirmAction(null);
+    setSingleActionId(null);
   }, [mode]);
 
   useEffect(() => {
     void load();
   }, [load]);
+
+  const closeConfirm = () => {
+    if (actionBusy) return;
+    setConfirmAction(null);
+    setSingleActionId(null);
+  };
+
+  const runConfirmedAction = async () => {
+    if (!confirmAction) return;
+    setActionBusy(true);
+    try {
+      if (confirmAction === "approve" && singleActionId) {
+        await settlementService.approve(singleActionId);
+        showToast(`Settlement ${singleActionId} approved`, "success");
+      } else if (confirmAction === "bulk-approve") {
+        if (!selectedSettlementNos.length) {
+          showToast("Select at least one settlement", "error");
+          return;
+        }
+        const result = await settlementService.approveBulk(selectedSettlementNos);
+        const ok = result.data.succeeded.length;
+        const failed = result.data.failed.length;
+        if (ok && !failed) {
+          showToast(
+            `${ok} settlement${ok === 1 ? "" : "s"} approved`,
+            "success",
+          );
+        } else if (ok && failed) {
+          showToast(
+            `${ok} approved, ${failed} failed. Failed rows stay pending.`,
+            "error",
+          );
+        } else {
+          const first = result.data.failed[0]?.message;
+          showToast(first || "Unable to approve selected settlements", "error");
+        }
+      } else if (confirmAction === "release" && singleActionId) {
+        await settlementService.releasePayment(singleActionId);
+        showToast(`Payment queued for ${singleActionId}`, "success");
+      } else if (confirmAction === "bulk-release") {
+        if (!selectedSettlementNos.length) {
+          showToast("Select at least one settlement", "error");
+          return;
+        }
+        const result = await settlementService.releasePaymentsBulk(
+          selectedSettlementNos,
+        );
+        const ok = result.data.succeeded.length;
+        const failed = result.data.failed.length;
+        if (ok && !failed) {
+          showToast(
+            `${ok} payment${ok === 1 ? "" : "s"} queued for release`,
+            "success",
+          );
+        } else if (ok && failed) {
+          showToast(
+            `${ok} queued, ${failed} failed. Failed rows stay approved.`,
+            "error",
+          );
+        } else {
+          const first = result.data.failed[0]?.message;
+          showToast(first || "Unable to release selected payments", "error");
+        }
+      }
+      setConfirmAction(null);
+      setSingleActionId(null);
+      setRowSelectionModel(EMPTY_SELECTION);
+      await load();
+    } catch (error) {
+      showToast(extractErrorMessage(error), "error");
+    } finally {
+      setActionBusy(false);
+    }
+  };
 
   return (
     <>
@@ -413,6 +568,98 @@ export default function SettlementQueuePage() {
               : null,
           ]}
         />
+
+        {mode === "pending" || mode === "approved" ? (
+          <div className="mb-3 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+            <SettlementReportStatCard
+              label={mode === "pending" ? "Total pending payable" : "Total to be paid"}
+              value={
+                loading
+                  ? "…"
+                  : formatFinanceMoney({
+                      amount: totalPayableAmount?.amount ?? 0,
+                      currency: totalPayableAmount?.currency || "INR",
+                    })
+              }
+              icon={IndianRupee}
+              tone="emerald"
+              sub={
+                loading
+                  ? undefined
+                  : `${totalElements.toLocaleString("en-IN")} ${
+                      mode === "pending" ? "pending" : "approved"
+                    } settlement${totalElements === 1 ? "" : "s"}`
+              }
+            />
+            {canFinanceAct ? (
+              <div
+                className={
+                  mode === "pending"
+                    ? "rounded-lg border border-emerald-100 bg-gradient-to-br from-emerald-50 to-white p-3 shadow-sm sm:col-span-1 lg:col-span-2"
+                    : "rounded-lg border border-indigo-100 bg-gradient-to-br from-indigo-50 to-white p-3 shadow-sm sm:col-span-1 lg:col-span-2"
+                }
+              >
+                <p
+                  className={
+                    mode === "pending"
+                      ? "text-[11px] font-semibold uppercase tracking-wide text-emerald-700"
+                      : "text-[11px] font-semibold uppercase tracking-wide text-indigo-700"
+                  }
+                >
+                  {mode === "pending" ? "Approve settlements" : "Release payments"}
+                </p>
+                <p className="mt-1 text-sm text-slate-600">
+                  {selectedSettlementNos.length
+                    ? `${selectedSettlementNos.length} selected · ${formatFinanceMoney(
+                        {
+                          amount: selectedPayableTotal,
+                          currency: "INR",
+                        },
+                      )}`
+                    : mode === "pending"
+                      ? "Select settlements below, or approve one at a time from Actions."
+                      : "Select settlements below, or release one at a time from Actions."}
+                </p>
+                <div className="mt-3 flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={
+                      actionBusy || loading || selectedSettlementNos.length === 0
+                    }
+                    onClick={() =>
+                      setConfirmAction(
+                        mode === "pending" ? "bulk-approve" : "bulk-release",
+                      )
+                    }
+                    className={
+                      mode === "pending"
+                        ? "inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50"
+                        : "inline-flex items-center gap-1.5 rounded-lg bg-[#2f3d95] px-3 py-2 text-sm font-semibold text-white disabled:opacity-50"
+                    }
+                  >
+                    {mode === "pending" ? (
+                      <CheckCircle2 className="h-4 w-4" />
+                    ) : (
+                      <Send className="h-4 w-4" />
+                    )}
+                    {mode === "pending" ? "Approve selected" : "Release selected"}
+                  </button>
+                  {selectedSettlementNos.length ? (
+                    <button
+                      type="button"
+                      disabled={actionBusy}
+                      onClick={() => setRowSelectionModel(EMPTY_SELECTION)}
+                      className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 disabled:opacity-50"
+                    >
+                      Clear selection
+                    </button>
+                  ) : null}
+                </div>
+              </div>
+            ) : null}
+          </div>
+        ) : null}
+
         <DataTable
           subtitle={
             <>
@@ -422,6 +669,9 @@ export default function SettlementQueuePage() {
               <span className="text-slate-400">
                 {" "}
                 · Page {page + 1} of {Math.max(totalPages, 1)}
+                {isActionBusyMode(mode) && canFinanceAct
+                  ? " · Select all uses this page"
+                  : ""}
               </span>
             </>
           }
@@ -436,6 +686,10 @@ export default function SettlementQueuePage() {
             if (model.page !== page) setPage(Math.max(0, model.page));
           }}
           pageSizeOptions={[PAGE_SIZE]}
+          checkboxSelection={isActionBusyMode(mode) && canFinanceAct}
+          rowSelectionModel={rowSelectionModel}
+          onRowSelectionModelChange={(model) => setRowSelectionModel(model)}
+          keepNonExistentRowsSelected={false}
           disableRowSelectionOnClick
           disableColumnFilter
           showToolbar
@@ -452,6 +706,37 @@ export default function SettlementQueuePage() {
           }}
         />
       </SettlementPageShell>
+
+      <SettlementActionConfirmDialog
+        open={
+          confirmAction === "approve" ||
+          confirmAction === "bulk-approve" ||
+          confirmAction === "release" ||
+          confirmAction === "bulk-release"
+        }
+        action={confirmAction ?? "approve"}
+        settlementNo={
+          confirmAction === "approve" || confirmAction === "release"
+            ? singleActionId
+            : undefined
+        }
+        contextLines={
+          confirmAction === "bulk-approve" || confirmAction === "bulk-release"
+            ? [
+                `${selectedSettlementNos.length} settlement${
+                  selectedSettlementNos.length === 1 ? "" : "s"
+                }`,
+                `Selected payable ${formatFinanceMoney({
+                  amount: selectedPayableTotal,
+                  currency: "INR",
+                })}`,
+              ]
+            : undefined
+        }
+        busy={actionBusy}
+        onClose={closeConfirm}
+        onConfirm={() => void runConfirmedAction()}
+      />
 
       <SettlementFilterDrawer
         open={filterOpen}

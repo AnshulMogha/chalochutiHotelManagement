@@ -1135,7 +1135,9 @@ export function SettlementFilterDrawer({
 export type SettlementConfirmAction =
   | "generate"
   | "approve"
+  | "bulk-approve"
   | "release"
+  | "bulk-release"
   | "retry";
 
 const SETTLEMENT_CONFIRM_META: Record<
@@ -1161,11 +1163,25 @@ const SETTLEMENT_CONFIRM_META: Record<
     confirmLabel: "Yes, approve settlement",
     confirmClassName: "bg-emerald-600 hover:bg-emerald-700",
   },
+  "bulk-approve": {
+    title: "Approve selected settlements?",
+    description:
+      "This approves all selected pending settlements for payout. Maker–checker still applies per settlement.",
+    confirmLabel: "Yes, approve selected",
+    confirmClassName: "bg-emerald-600 hover:bg-emerald-700",
+  },
   release: {
     title: "Release payment?",
     description:
       "This queues payout to the supplier. This action cannot be undone from this screen.",
     confirmLabel: "Yes, release payment",
+    confirmClassName: "bg-[#2f3d95] hover:bg-[#263578]",
+  },
+  "bulk-release": {
+    title: "Release selected payments?",
+    description:
+      "This queues payout for all selected approved settlements. Failed rows stay approved so you can retry.",
+    confirmLabel: "Yes, release selected",
     confirmClassName: "bg-[#2f3d95] hover:bg-[#263578]",
   },
   retry: {
