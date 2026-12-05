@@ -39,6 +39,7 @@ export interface CommissionProcessingDashboard {
   approved: number;
   invoiced: number;
   issued: number;
+  approvedByMe: number;
 }
 
 export interface CommissionProcessingRow {
@@ -52,12 +53,18 @@ export interface CommissionProcessingRow {
   totalBookings: number;
   grossCommission: number;
   netCommission: number;
+  cgstAmount: number;
+  sgstAmount: number;
+  igstAmount: number;
   totalTax: number;
   invoiceTotal: number;
   statementStatus: CommissionStatementStatus | null;
   invoiceNumber: string | null;
   invoiceStatus: string | null;
   generatedAt: string | null;
+  approvedBy: number | null;
+  approvedByEmail: string | null;
+  approvedAt: string | null;
   validationErrors: string[];
 }
 
@@ -73,6 +80,7 @@ export interface CommissionProcessingListParams {
   reportingYearMonth: string;
   currency?: string;
   statementStatus?: CommissionStatementStatus | "";
+  approvedByMe?: boolean;
   stateCode?: string;
   transactionType?: "B2B" | "B2C" | "";
   page?: number;

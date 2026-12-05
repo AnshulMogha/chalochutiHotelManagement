@@ -255,6 +255,7 @@ export const hotelBdPipelineReportService = {
       defaultFileName: "hotel-bd-pipeline",
       format,
       onStatus,
+      maxWaitMs: 300_000,
     });
   },
 };

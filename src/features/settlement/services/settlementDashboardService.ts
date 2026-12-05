@@ -464,6 +464,7 @@ export const settlementDashboardService = {
       defaultFileName: "settlement-dashboard-kpis",
       format,
       onStatus,
+      maxWaitMs: 300_000,
     });
   },
 
@@ -502,6 +503,7 @@ export const settlementDashboardService = {
       defaultFileName: "settlement-booking-mis",
       format,
       onStatus,
+      maxWaitMs: 300_000,
     });
   },
 };

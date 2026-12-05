@@ -459,6 +459,7 @@ export const netEarningsReportService = {
       defaultFileName: options.defaultFileName,
       format: options.format ?? "EXCEL",
       onStatus: options.onStatus,
+      maxWaitMs: 300_000,
     });
   },
 };

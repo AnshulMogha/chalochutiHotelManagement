@@ -316,6 +316,7 @@ export const vendorBankChangeService = {
       defaultFileName: "vendor-bank-verification-mis",
       format,
       onStatus,
+      maxWaitMs: 300_000,
     });
   },
 };

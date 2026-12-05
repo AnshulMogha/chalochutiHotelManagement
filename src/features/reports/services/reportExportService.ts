@@ -89,7 +89,7 @@ export async function downloadReportExportFile(
 
 /**
  * Poll export job status every `intervalMs` (default 5s).
- * Stops immediately on FAILED. Aborts after `maxWaitMs` (default 1 min)
+ * Stops immediately on FAILED. Aborts after `maxWaitMs` (default 5 min)
  * while still QUEUED / RUNNING (processing).
  */
 export async function pollReportExportJob(
@@ -98,7 +98,7 @@ export async function pollReportExportJob(
   options?: { intervalMs?: number; maxWaitMs?: number },
 ): Promise<ExportJobPayload> {
   const intervalMs = options?.intervalMs ?? 5000;
-  const maxWaitMs = options?.maxWaitMs ?? 60_000;
+  const maxWaitMs = options?.maxWaitMs ?? 300_000;
   const startedAt = Date.now();
 
   while (true) {
@@ -114,7 +114,10 @@ export async function pollReportExportJob(
     }
 
     if (Date.now() - startedAt >= maxWaitMs) {
-      throw new Error("Export timed out after 1 minute. Please try again.");
+      const waitMinutes = Math.max(1, Math.round(maxWaitMs / 60_000));
+      throw new Error(
+        `Export timed out after ${waitMinutes} minute${waitMinutes === 1 ? "" : "s"}. Please try again.`,
+      );
     }
 
     await sleep(intervalMs);
@@ -128,6 +131,8 @@ export async function runReportExportJob(options: {
   defaultFileName: string;
   format: ReportExportFormat;
   onStatus?: (status: ExportJobStatus) => void;
+  /** Max time to wait for QUEUED/RUNNING before aborting (default 5 min). */
+  maxWaitMs?: number;
 }): Promise<void> {
   const startResponse = await apiClient.post<
     ApiSuccessResponse<ExportJobPayload> | ExportJobPayload
@@ -149,6 +154,7 @@ export async function runReportExportJob(options: {
       : await pollReportExportJob(
           options.statusUrl(started.jobId),
           options.onStatus,
+          { maxWaitMs: options.maxWaitMs },
         );
 
   const fileName =

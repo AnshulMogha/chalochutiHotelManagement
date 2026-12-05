@@ -385,6 +385,7 @@ export const revenueDashboardService = {
       defaultFileName: "chalochutti-revenue-dashboard",
       format,
       onStatus,
+      maxWaitMs: 300_000,
     });
   },
 };

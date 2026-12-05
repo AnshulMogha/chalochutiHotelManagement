@@ -285,6 +285,7 @@ function createPayoutMisService(variant: PayoutMisVariant) {
         defaultFileName: options.defaultFileName,
         format: options.format ?? "EXCEL",
         onStatus: options.onStatus,
+        maxWaitMs: 300_000,
       });
     },
   };

@@ -14,6 +14,7 @@ import {
   RotateCcw,
   Send,
   ShieldCheck,
+  UserCheck,
   X,
 } from "lucide-react";
 import { DataTable, ExportButton, formatListCount } from "@/components/ui";
@@ -69,6 +70,7 @@ const EMPTY_DASHBOARD: CommissionProcessingDashboard = {
   approved: 0,
   invoiced: 0,
   issued: 0,
+  approvedByMe: 0,
 };
 
 /** Queue filter statuses aligned with Approve → invoice → issue as one step. */
@@ -227,6 +229,7 @@ export default function MonthlyCommissionProcessingPage() {
 
   // queue
   const [statusFilter, setStatusFilter] = useState<CommissionStatementStatus | "">("");
+  const [approvedByMeFilter, setApprovedByMeFilter] = useState(false);
   const [stateDraft, setStateDraft] = useState("");
   const [stateFilter, setStateFilter] = useState("");
   const [rows, setRows] = useState<CommissionProcessingRow[]>([]);
@@ -283,7 +286,8 @@ export default function MonthlyCommissionProcessingPage() {
     try {
       const data = await hotelCommissionProcessingService.listStatements({
         reportingYearMonth: month,
-        statementStatus: statusFilter,
+        statementStatus: approvedByMeFilter ? "" : statusFilter,
+        approvedByMe: approvedByMeFilter || undefined,
         stateCode: stateFilter,
         page: queuePage,
         size: queueSize,
@@ -297,7 +301,15 @@ export default function MonthlyCommissionProcessingPage() {
     } finally {
       setQueueLoading(false);
     }
-  }, [month, queuePage, queueSize, showToast, stateFilter, statusFilter]);
+  }, [
+    approvedByMeFilter,
+    month,
+    queuePage,
+    queueSize,
+    showToast,
+    stateFilter,
+    statusFilter,
+  ]);
 
   const loadExceptions = useCallback(async () => {
     setExceptionLoading(true);
@@ -533,7 +545,10 @@ export default function MonthlyCommissionProcessingPage() {
         {
           reportingYearMonth: month,
           currency: dashboard.currency || "INR",
-          statementStatus: exportScope === "QUEUE" ? statusFilter : "",
+          statementStatus:
+            exportScope === "QUEUE" && !approvedByMeFilter ? statusFilter : "",
+          approvedByMe:
+            exportScope === "QUEUE" ? approvedByMeFilter || undefined : undefined,
           stateCode: exportScope === "QUEUE" ? stateFilter || undefined : undefined,
           exportScope,
         },
@@ -556,7 +571,15 @@ export default function MonthlyCommissionProcessingPage() {
 
   const applyStatusKpi = (status: CommissionStatementStatus | "") => {
     setTab("queue");
+    setApprovedByMeFilter(false);
     setStatusFilter(status);
+    setQueuePage(0);
+  };
+
+  const applyApprovedByMeKpi = () => {
+    setTab("queue");
+    setStatusFilter("");
+    setApprovedByMeFilter(true);
     setQueuePage(0);
   };
 
@@ -666,6 +689,20 @@ export default function MonthlyCommissionProcessingPage() {
           ) : (
             "—"
           ),
+      },
+      {
+        field: "approvedByEmail",
+        headerName: "Approved by",
+        minWidth: 180,
+        sortable: false,
+        renderCell: ({ row }) => row.approvedByEmail || "—",
+      },
+      {
+        field: "approvedAt",
+        headerName: "Approved at",
+        minWidth: 150,
+        sortable: false,
+        renderCell: ({ row }) => formatDateTime(row.approvedAt),
       },
       {
         field: "validationErrors",
@@ -907,7 +944,7 @@ export default function MonthlyCommissionProcessingPage() {
             }
           />
 
-          <div className="grid grid-cols-2 gap-2 md:grid-cols-3 xl:grid-cols-5">
+          <div className="grid grid-cols-2 gap-2 md:grid-cols-3 xl:grid-cols-6">
             <SummaryCard
               label="Total Hotels"
               value={dashboardLoading ? "…" : dashboard.totalHotels.toLocaleString("en-IN")}
@@ -919,7 +956,7 @@ export default function MonthlyCommissionProcessingPage() {
               value={dashboardLoading ? "…" : dashboard.draftGenerated.toLocaleString("en-IN")}
               icon={FileText}
               tone="sky"
-              active={tab === "queue" && statusFilter === ""}
+              active={tab === "queue" && statusFilter === "" && !approvedByMeFilter}
               onClick={() => applyStatusKpi("")}
             />
             <SummaryCard
@@ -927,7 +964,7 @@ export default function MonthlyCommissionProcessingPage() {
               value={dashboardLoading ? "…" : dashboard.readyForApproval.toLocaleString("en-IN")}
               icon={ShieldCheck}
               tone="emerald"
-              active={tab === "queue" && statusFilter === "VALIDATED"}
+              active={tab === "queue" && statusFilter === "VALIDATED" && !approvedByMeFilter}
               onClick={() => applyStatusKpi("VALIDATED")}
             />
             <SummaryCard
@@ -943,8 +980,16 @@ export default function MonthlyCommissionProcessingPage() {
               value={dashboardLoading ? "…" : dashboard.issued.toLocaleString("en-IN")}
               icon={CheckCircle2}
               tone="emerald"
-              active={tab === "queue" && statusFilter === "ISSUED"}
+              active={tab === "queue" && statusFilter === "ISSUED" && !approvedByMeFilter}
               onClick={() => applyStatusKpi("ISSUED")}
+            />
+            <SummaryCard
+              label="Approved by me"
+              value={dashboardLoading ? "…" : dashboard.approvedByMe.toLocaleString("en-IN")}
+              icon={UserCheck}
+              tone="indigo"
+              active={tab === "queue" && approvedByMeFilter}
+              onClick={applyApprovedByMeKpi}
             />
           </div>
 
@@ -997,8 +1042,9 @@ export default function MonthlyCommissionProcessingPage() {
               headerActions={
                 <div className="flex flex-wrap items-center gap-2">
                   <select
-                    value={statusFilter}
+                    value={approvedByMeFilter ? "" : statusFilter}
                     onChange={(e) => {
+                      setApprovedByMeFilter(false);
                       setStatusFilter(e.target.value as CommissionStatementStatus | "");
                       setQueuePage(0);
                     }}

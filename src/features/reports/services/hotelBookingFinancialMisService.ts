@@ -803,6 +803,7 @@ export const hotelBookingFinancialMisService = {
       defaultFileName: options.defaultFileName,
       format,
       onStatus: options.onStatus,
+      maxWaitMs: 300_000,
     });
   },
 };

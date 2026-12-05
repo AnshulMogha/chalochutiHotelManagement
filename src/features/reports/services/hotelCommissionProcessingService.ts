@@ -83,6 +83,9 @@ function normalizeRow(raw: Record<string, unknown>): CommissionProcessingRow {
     totalBookings: num(raw.totalBookings),
     grossCommission: num(raw.grossCommission),
     netCommission: num(raw.netCommission),
+    cgstAmount: num(raw.cgstAmount),
+    sgstAmount: num(raw.sgstAmount),
+    igstAmount: num(raw.igstAmount),
     totalTax: num(raw.totalTax),
     invoiceTotal: num(raw.invoiceTotal),
     statementStatus:
@@ -90,6 +93,9 @@ function normalizeRow(raw: Record<string, unknown>): CommissionProcessingRow {
     invoiceNumber: strOrNull(raw.invoiceNumber),
     invoiceStatus: strOrNull(raw.invoiceStatus),
     generatedAt: strOrNull(raw.generatedAt),
+    approvedBy: raw.approvedBy != null ? num(raw.approvedBy) : null,
+    approvedByEmail: strOrNull(raw.approvedByEmail),
+    approvedAt: strOrNull(raw.approvedAt),
     validationErrors: strArray(raw.validationErrors),
   };
 }
@@ -159,6 +165,7 @@ export const hotelCommissionProcessingService = {
       approved: num(raw.approved),
       invoiced: num(raw.invoiced),
       issued: num(raw.issued),
+      approvedByMe: num(raw.approvedByMe),
     };
   },
 
@@ -171,6 +178,7 @@ export const hotelCommissionProcessingService = {
           reportingYearMonth: params.reportingYearMonth,
           currency: params.currency ?? "INR",
           statementStatus: params.statementStatus || undefined,
+          approvedByMe: params.approvedByMe ? true : undefined,
           stateCode: params.stateCode?.trim() || undefined,
           transactionType: params.transactionType || undefined,
           page: params.page ?? 0,
@@ -265,6 +273,7 @@ export const hotelCommissionProcessingService = {
       reportingYearMonth: string;
       currency?: string;
       statementStatus?: CommissionStatementStatus | "";
+      approvedByMe?: boolean;
       stateCode?: string;
       exportScope?: "QUEUE" | "EXCEPTIONS";
     },
@@ -280,6 +289,8 @@ export const hotelCommissionProcessingService = {
           reportingYearMonth: params.reportingYearMonth,
           currency: params.currency || "INR",
           statementStatus: params.statementStatus || undefined,
+          approvedByMe:
+            scope === "QUEUE" && params.approvedByMe ? true : undefined,
           stateCode: params.stateCode || undefined,
         },
       )}`,

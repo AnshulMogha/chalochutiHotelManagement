@@ -680,6 +680,7 @@ export const salesManagerDashboardReportService = {
       defaultFileName: "sales-manager-dashboard",
       format,
       onStatus,
+      maxWaitMs: 300_000,
     });
   },
 };

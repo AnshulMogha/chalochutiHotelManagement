@@ -644,6 +644,8 @@ export const bookingService = {
       defaultFileName: options.defaultFileName,
       format,
       onStatus: options.onStatus,
+      // Large platform-wide lists can take >1 min; keep polling until job finishes.
+      maxWaitMs: 300_000,
     });
   },
 

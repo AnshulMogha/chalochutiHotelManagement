@@ -211,6 +211,7 @@ export const hotelGstChangeService = {
       defaultFileName: "hotel-gst-change-mis",
       format,
       onStatus,
+      maxWaitMs: 300_000,
     });
   },
 };

@@ -347,6 +347,7 @@ export const salesManagerAgentsReportService = {
       defaultFileName: "sales-manager-agents",
       format,
       onStatus,
+      maxWaitMs: 300_000,
     });
   },
 };

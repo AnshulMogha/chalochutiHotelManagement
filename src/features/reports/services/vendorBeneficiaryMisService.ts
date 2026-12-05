@@ -335,6 +335,7 @@ export const vendorBeneficiaryMisService = {
       defaultFileName: "vendor-beneficiary-mis",
       format,
       onStatus,
+      maxWaitMs: 300_000,
     });
   },
 
