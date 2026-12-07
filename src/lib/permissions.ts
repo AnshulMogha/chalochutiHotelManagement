@@ -7,6 +7,7 @@ import {
   canViewHotelBdReports,
   canViewHotelBookingFinancialMis,
   canViewPackageBookingFinancialMis,
+  canViewPackageTaxInvoiceMis,
   canViewChaloChuttiRevenueDashboard,
   canViewHotelPayoutMis,
   canViewPaymentReport,
@@ -451,6 +452,10 @@ function canViewAnyReportPath(user: User | null): boolean {
 function canViewReportsPath(user: User | null, pathOnly: string): boolean {
   if (pathOnly === ROUTES.REPORTS.PACKAGE_BOOKING_FINANCIAL_MIS) {
     return canViewPackageBookingFinancialMis(user?.roles);
+  }
+
+  if (pathOnly === ROUTES.REPORTS.PACKAGE_TAX_INVOICE_MIS) {
+    return canViewPackageTaxInvoiceMis(user?.roles);
   }
 
   if (pathOnly === ROUTES.REPORTS.LIST) {

@@ -305,6 +305,24 @@ export function canViewPackageBookingFinancialMis(
   );
 }
 
+/** Roles allowed to open Package Invoice MIS (package portal). */
+export const PACKAGE_TAX_INVOICE_MIS_ROLES = [
+  "SUPER_ADMIN",
+  "FINANCE_MANAGER",
+  "FINANCE",
+  "ACCOUNTANT",
+  "AUDITOR",
+] as const;
+
+export function canViewPackageTaxInvoiceMis(
+  userRoles: string[] | undefined,
+): boolean {
+  if (!userRoles?.length) return false;
+  return userRoles.some((role) =>
+    (PACKAGE_TAX_INVOICE_MIS_ROLES as readonly string[]).includes(role),
+  );
+}
+
 /** Roles allowed to view Hotel Booking Financial MIS. */
 export const HOTEL_BOOKING_FINANCIAL_MIS_ROLES = [
   "FINANCE_MANAGER",

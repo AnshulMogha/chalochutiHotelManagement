@@ -297,6 +297,9 @@ const HotelBookingFinancialMisPage = lazy(
 const PackageFinanceMisRedirect = lazy(
   () => import("../features/reports/pages/PackageFinanceMisRedirect"),
 );
+const PackageTaxInvoiceMisRedirect = lazy(
+  () => import("../features/reports/pages/PackageTaxInvoiceMisRedirect"),
+);
 const HotelBookingFinancialMisDetailPage = lazy(
   () => import("../features/reports/pages/HotelBookingFinancialMisDetailPage"),
 );
@@ -728,6 +731,10 @@ export const routes: RouteObject[] = [
       {
         path: "reports/package-booking-financial-mis",
         element: <PackageFinanceMisRedirect />,
+      },
+      {
+        path: "reports/package-tax-invoice-mis",
+        element: <PackageTaxInvoiceMisRedirect />,
       },
       {
         path: "reports/revenue-dashboard",

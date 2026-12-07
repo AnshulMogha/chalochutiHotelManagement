@@ -79,6 +79,11 @@ export const ROUTES = {
       "/packageManagement",
       "reports/package-booking-financial-mis",
     ),
+    PACKAGE_TAX_INVOICE_MIS: siblingPortalUrl(
+      PACKAGE_PORTAL_BASE,
+      "/packageManagement",
+      "reports/package-tax-invoice-mis",
+    ),
   },
   PROPERTY_INFO: {
     LIST: "/property/information",
@@ -149,6 +154,7 @@ export const ROUTES = {
     SALES_MANAGER_AGENTS: "/reports/sales-manager-agents",
     HOTEL_BOOKING_FINANCIAL_MIS: "/reports/hotel-booking-financial-mis",
     PACKAGE_BOOKING_FINANCIAL_MIS: "/reports/package-booking-financial-mis",
+    PACKAGE_TAX_INVOICE_MIS: "/reports/package-tax-invoice-mis",
     HOTEL_BOOKING_FINANCIAL_MIS_DETAIL: (bookingId: string | number) =>
       `/reports/hotel-booking-financial-mis/${bookingId}`,
     REVENUE_DASHBOARD: "/reports/revenue-dashboard",
@@ -777,6 +783,8 @@ export const API_ENDPOINTS = {
       `/finance/agent-commission-statements/${id}`,
     AGENT_COMMISSION_STATEMENTS_EXPORT: (id: number | string) =>
       `/finance/agent-commission-statements/${id}/export.xlsx`,
+    AGENT_COMMISSION_STATEMENTS_EXPORT_ALL:
+      "/finance/agent-commission-statements/export-all.xlsx",
   },
   CUSTOMER: {
     HOTEL_LOOKUP: "/customer/packages/hotel/lookup",

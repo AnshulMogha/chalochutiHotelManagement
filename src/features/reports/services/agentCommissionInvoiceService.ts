@@ -408,6 +408,16 @@ export const agentCommissionInvoiceService = {
     );
   },
 
+  /** Single Excel with every generated statement in the month (summary + bookings). */
+  async downloadAllCommissionReports(reportingYearMonth: string): Promise<void> {
+    await downloadReportExportFile(
+      `${API_ENDPOINTS.FINANCE.AGENT_COMMISSION_STATEMENTS_EXPORT_ALL}${buildQuery({
+        reportingYearMonth,
+      })}`,
+      `agent-commission-statements-${reportingYearMonth}.xlsx`,
+    );
+  },
+
   async generateStatement(payload: GenerateAgentCommissionStatementPayload): Promise<void> {
     await apiClient.post<Envelope>(
       API_ENDPOINTS.FINANCE.AGENT_COMMISSION_STATEMENTS_GENERATE,

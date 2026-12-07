@@ -203,6 +203,7 @@ export default function AgentCommissionInvoiceProcessingPage() {
   const [totalElements, setTotalElements] = useState(0);
   const [loading, setLoading] = useState(true);
   const [statementsLoading, setStatementsLoading] = useState(false);
+  const [downloadingAllStatements, setDownloadingAllStatements] = useState(false);
   const [summaryLoading, setSummaryLoading] = useState(false);
   const [generating, setGenerating] = useState(false);
   /** `"ALL"` = batch generate; otherwise a specific onboarding id. */
@@ -788,14 +789,49 @@ export default function AgentCommissionInvoiceProcessingPage() {
       </div>
 
       <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-        <div className="mb-3">
-          <h2 className="text-sm font-semibold text-slate-900">
-            Generated statements
-          </h2>
-          <p className="text-xs text-slate-500">
-            StayCore statement numbers are internal. Agent invoice numbers are entered by
-            the agency and must never be mixed.
-          </p>
+        <div className="mb-3 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+          <div>
+            <h2 className="text-sm font-semibold text-slate-900">
+              Generated statements
+            </h2>
+            <p className="text-xs text-slate-500">
+              StayCore statement numbers are internal. Agent invoice numbers are entered by
+              the agency and must never be mixed.
+            </p>
+          </div>
+          <button
+            type="button"
+            disabled={
+              downloadingAllStatements ||
+              statementsLoading ||
+              statements.length === 0
+            }
+            onClick={() => {
+              setDownloadingAllStatements(true);
+              void agentCommissionInvoiceService
+                .downloadAllCommissionReports(month)
+                .then(() =>
+                  showToast(
+                    `Downloaded ${statements.length} statement${statements.length === 1 ? "" : "s"}`,
+                    "success",
+                  ),
+                )
+                .catch((error) =>
+                  showToast(extractErrorMessage(error), "error"),
+                )
+                .finally(() => setDownloadingAllStatements(false));
+            }}
+            className="inline-flex items-center justify-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-700 shadow-sm hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {downloadingAllStatements ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <Download className="h-4 w-4" />
+            )}
+            {downloadingAllStatements
+              ? "Preparing Excel…"
+              : "Download all statements"}
+          </button>
         </div>
         {statementsLoading && statements.length === 0 ? (
           <p className="text-sm text-slate-500">Loading statements…</p>

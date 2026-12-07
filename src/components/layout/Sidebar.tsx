@@ -12,6 +12,7 @@ import {
   canViewTransportPayoutMis,
   canViewTransportBookingMis,
   canViewPackageBookingFinancialMis,
+  canViewPackageTaxInvoiceMis,
   canViewHotelBdReports,
   canViewSalesManagerReports,
   canViewSupplierSettlement,
@@ -397,6 +398,8 @@ function getReportsNavItem(
     !paymentsOnly && canViewTransportBookingMis(user?.roles);
   const showPackageMis =
     !paymentsOnly && canViewPackageBookingFinancialMis(user?.roles);
+  const showPackageTaxInvoiceMis =
+    !paymentsOnly && canViewPackageTaxInvoiceMis(user?.roles);
   const showRevenueDashboard =
     !paymentsOnly && canViewChaloChuttiRevenueDashboard(user?.roles);
   const showSettlementDashboard =
@@ -424,6 +427,7 @@ function getReportsNavItem(
     !showTransportPayouts &&
     !showTransportBookingMis &&
     !showPackageMis &&
+    !showPackageTaxInvoiceMis &&
     !showRevenueDashboard &&
     !showSettlementDashboard &&
     !showVendorBeneficiaries &&
@@ -574,6 +578,16 @@ function getReportsNavItem(
             label: "Package Finance MIS",
             path: ROUTES.ADMIN.PACKAGE_BOOKING_FINANCIAL_MIS,
             icon: Package,
+            external: true,
+          },
+        ]
+      : []),
+    ...(showPackageTaxInvoiceMis
+      ? [
+          {
+            label: "Package Invoice MIS",
+            path: ROUTES.ADMIN.PACKAGE_TAX_INVOICE_MIS,
+            icon: Receipt,
             external: true,
           },
         ]
