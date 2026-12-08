@@ -101,8 +101,9 @@ export interface HotelTcsTdsLine {
   bookingType: string | null;
   tcsBaseAmount: number;
   tcsRate: number | null;
-  ctcsAmount: number;
-  stcsAmount: number;
+  igstTcsAmount: number;
+  cgstTcsAmount: number;
+  sgstTcsAmount: number;
   totalTcs: number;
   tdsBaseAmount: number;
   tdsRate: number | null;
@@ -117,8 +118,9 @@ export interface HotelTcsTdsReport {
   periodEnd: string;
   totalBookings: number;
   totalTcsBaseAmount: number;
-  totalCtcs: number;
-  totalStcs: number;
+  totalIgstTcs: number;
+  totalCgstTcs: number;
+  totalSgstTcs: number;
   totalTcs: number;
   totalTdsBaseAmount: number;
   totalTds: number;

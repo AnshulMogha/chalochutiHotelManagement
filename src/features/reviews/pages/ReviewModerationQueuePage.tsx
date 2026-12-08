@@ -19,7 +19,7 @@ import {
   formatReportDateTime,
   formatStatusLabel,
   isoToReportDateText,
-  parseOptionalReportDate,
+  validateOptionalDateRange,
 } from "@/features/reports/components/reportUiHelpers";
 import type {
   ExportJobStatus,
@@ -69,7 +69,8 @@ type FilterDraft = {
   subjectId: string;
   subjectLabel: string;
   rating: string;
-  dateText: string;
+  fromDateText: string;
+  toDateText: string;
 };
 
 const DEFAULT_FILTERS: FilterDraft = {
@@ -79,7 +80,8 @@ const DEFAULT_FILTERS: FilterDraft = {
   subjectId: "",
   subjectLabel: "",
   rating: "",
-  dateText: "",
+  fromDateText: "",
+  toDateText: "",
 };
 
 type AppliedFilters = {
@@ -89,41 +91,16 @@ type AppliedFilters = {
   subjectId?: string;
   subjectLabel?: string;
   rating?: number;
-  date?: string;
+  fromDate?: string;
+  toDate?: string;
 };
-
-function buildAppliedFilters(draft: FilterDraft): AppliedFilters | null {
-  const date = parseOptionalReportDate(draft.dateText);
-  if (draft.dateText.trim() && !date) {
-    return null;
-  }
-
-  const rating =
-    draft.rating.trim() !== "" ? Number(draft.rating) : undefined;
-  if (rating != null && !Number.isFinite(rating)) {
-    return null;
-  }
-
-  const subjectId = draft.subjectId.trim() || undefined;
-  return {
-    bookingType: draft.bookingType || undefined,
-    bookingRef: draft.bookingRef.trim() || undefined,
-    customerEmail: draft.customerEmail.trim() || undefined,
-    subjectId,
-    subjectLabel: subjectId
-      ? draft.subjectLabel.trim() || undefined
-      : undefined,
-    rating,
-    date: date || undefined,
-  };
-}
 
 function validateDraftFilters(
   draft: FilterDraft,
 ): { ok: true; filters: AppliedFilters } | { ok: false; message: string } {
-  const date = parseOptionalReportDate(draft.dateText);
-  if (draft.dateText.trim() && !date) {
-    return { ok: false, message: "Enter submitted date as dd/mm/yyyy" };
+  const range = validateOptionalDateRange(draft.fromDateText, draft.toDateText);
+  if (!range.ok) {
+    return { ok: false, message: range.message };
   }
 
   if (draft.rating.trim() !== "") {
@@ -133,12 +110,24 @@ function validateDraftFilters(
     }
   }
 
-  const filters = buildAppliedFilters(draft);
-  if (!filters) {
-    return { ok: false, message: "Invalid filter values" };
-  }
-
-  return { ok: true, filters };
+  const rating =
+    draft.rating.trim() !== "" ? Number(draft.rating) : undefined;
+  const subjectId = draft.subjectId.trim() || undefined;
+  return {
+    ok: true,
+    filters: {
+      bookingType: draft.bookingType || undefined,
+      bookingRef: draft.bookingRef.trim() || undefined,
+      customerEmail: draft.customerEmail.trim() || undefined,
+      subjectId,
+      subjectLabel: subjectId
+        ? draft.subjectLabel.trim() || undefined
+        : undefined,
+      rating,
+      fromDate: range.fromDate || undefined,
+      toDate: range.toDate || undefined,
+    },
+  };
 }
 
 function toQueueApiFilters(
@@ -179,7 +168,7 @@ export default function ReviewModerationQueuePage() {
     if (filters.customerEmail) count += 1;
     if (filters.subjectId) count += 1;
     if (filters.rating != null) count += 1;
-    if (filters.date) count += 1;
+    if (filters.fromDate || filters.toDate) count += 1;
     return count;
   }, [filters]);
 
@@ -485,7 +474,13 @@ export default function ReviewModerationQueuePage() {
             <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5">
               <ReviewModerationFlowStrip embedded />
               <div className="flex flex-wrap items-center gap-2">
-                <ReportAppliedRange from={filters.date} />
+                <ReportAppliedRange
+                  from={filters.fromDate}
+                  to={filters.toDate}
+                  detail={
+                    filters.fromDate || filters.toDate ? null : "All dates"
+                  }
+                />
                 <ReportFilterButton
                   onClick={() => {
                     setDraft(filtersToDraft(filters));
@@ -706,14 +701,19 @@ export default function ReviewModerationQueuePage() {
         </section>
         <section>
           <p className="mb-1 text-xs font-medium text-slate-600">
-            Submitted on (IST day, dd/mm/yyyy)
+            Submitted date range (IST, dd/mm/yyyy)
           </p>
           <ReportCustomDateFields
-            singleDate
-            singleLabel="Date"
-            fromText={draft.dateText}
+            stacked
+            fromLabel="From"
+            toLabel="To"
+            fromText={draft.fromDateText}
+            toText={draft.toDateText}
             onFromTextChange={(value) =>
-              setDraft((prev) => ({ ...prev, dateText: value }))
+              setDraft((prev) => ({ ...prev, fromDateText: value }))
+            }
+            onToTextChange={(value) =>
+              setDraft((prev) => ({ ...prev, toDateText: value }))
             }
           />
         </section>
@@ -733,6 +733,9 @@ function filtersToDraft(filters: AppliedFilters): FilterDraft {
       filters.rating != null && Number.isFinite(filters.rating)
         ? String(filters.rating)
         : "",
-    dateText: filters.date ? isoToReportDateText(filters.date) : "",
+    fromDateText: filters.fromDate
+      ? isoToReportDateText(filters.fromDate)
+      : "",
+    toDateText: filters.toDate ? isoToReportDateText(filters.toDate) : "",
   };
 }

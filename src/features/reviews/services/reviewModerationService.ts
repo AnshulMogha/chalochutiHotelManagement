@@ -149,6 +149,8 @@ function buildFlagQueueQuery(
     search.set("rating", String(params.rating));
   }
   if (params.date) search.set("date", params.date);
+  if (params.fromDate) search.set("fromDate", params.fromDate);
+  if (params.toDate) search.set("toDate", params.toDate);
   return `?${search.toString()}`;
 }
 

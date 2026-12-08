@@ -813,7 +813,7 @@ export default function HotelFinancialReportsPage() {
 
       {activeTab === "tcs" ? (
         <>
-          <div className="grid grid-cols-2 gap-1.5 lg:grid-cols-4">
+          <div className="grid grid-cols-2 gap-1.5 lg:grid-cols-5">
             <FinanceKpiCard
               label="Total TCS"
               value={loading ? "…" : formatCommissionMoney(taxReport?.totalTcs)}
@@ -831,14 +831,26 @@ export default function HotelFinancialReportsPage() {
               tone={FINANCE_KPI_TONES.collected}
             />
             <FinanceKpiCard
-              label="Central TCS"
-              value={loading ? "…" : formatCommissionMoney(taxReport?.totalCtcs)}
+              label="IGST TCS"
+              value={
+                loading ? "…" : formatCommissionMoney(taxReport?.totalIgstTcs)
+              }
               icon={Percent}
               tone={FINANCE_KPI_TONES.hotelPayout}
             />
             <FinanceKpiCard
-              label="State TCS"
-              value={loading ? "…" : formatCommissionMoney(taxReport?.totalStcs)}
+              label="CGST TCS"
+              value={
+                loading ? "…" : formatCommissionMoney(taxReport?.totalCgstTcs)
+              }
+              icon={Percent}
+              tone={FINANCE_KPI_TONES.ota}
+            />
+            <FinanceKpiCard
+              label="SGST TCS"
+              value={
+                loading ? "…" : formatCommissionMoney(taxReport?.totalSgstTcs)
+              }
               icon={Percent}
               tone={FINANCE_KPI_TONES.refund}
             />
@@ -867,8 +879,9 @@ export default function HotelFinancialReportsPage() {
                         TCS Base Amount
                       </th>
                       <th className={`${TH_CLASS} text-right`}>TCS Rate</th>
-                      <th className={`${TH_CLASS} text-right`}>Central TCS</th>
-                      <th className={`${TH_CLASS} text-right`}>State TCS</th>
+                      <th className={`${TH_CLASS} text-right`}>IGST TCS</th>
+                      <th className={`${TH_CLASS} text-right`}>CGST TCS</th>
+                      <th className={`${TH_CLASS} text-right`}>SGST TCS</th>
                       <th className={`${TH_CLASS} text-right`}>Total TCS</th>
                     </tr>
                   </thead>
@@ -900,10 +913,13 @@ export default function HotelFinancialReportsPage() {
                           {formatRate(line.tcsRate)}
                         </td>
                         <td className="whitespace-nowrap px-3 py-2.5 text-right tabular-nums">
-                          {formatCommissionMoney(line.ctcsAmount)}
+                          {formatCommissionMoney(line.igstTcsAmount)}
                         </td>
                         <td className="whitespace-nowrap px-3 py-2.5 text-right tabular-nums">
-                          {formatCommissionMoney(line.stcsAmount)}
+                          {formatCommissionMoney(line.cgstTcsAmount)}
+                        </td>
+                        <td className="whitespace-nowrap px-3 py-2.5 text-right tabular-nums">
+                          {formatCommissionMoney(line.sgstTcsAmount)}
                         </td>
                         <td className="whitespace-nowrap px-3 py-2.5 text-right font-semibold tabular-nums">
                           {formatCommissionMoney(line.totalTcs)}

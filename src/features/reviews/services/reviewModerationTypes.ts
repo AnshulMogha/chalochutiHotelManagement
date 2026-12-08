@@ -105,7 +105,10 @@ export interface FlagQueueParams {
   customerEmail?: string;
   subjectId?: string;
   rating?: number;
+  /** Single IST day — overrides fromDate/toDate when set. */
   date?: string;
+  fromDate?: string;
+  toDate?: string;
 }
 
 export interface ModerationReasonPayload {
