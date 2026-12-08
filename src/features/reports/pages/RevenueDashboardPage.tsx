@@ -13,6 +13,7 @@ import {
   ReportAppliedRange,
   ReportFilterButton,
   ReportFilterDrawer,
+  ReportFilterSelect,
   ReportRefreshButton,
 } from "../components/ReportFilterDrawer";
 import {
@@ -82,6 +83,28 @@ const DATE_PRESETS: { value: RevenueDatePreset; label: string }[] = [
   { value: "CUSTOM", label: "Custom" },
 ];
 
+const PRODUCT_FILTER_OPTIONS: { value: RevenueProduct; label: string }[] = [
+  { value: "ALL", label: "All" },
+  { value: "HOTEL", label: "Hotel" },
+  { value: "PACKAGE", label: "Package" },
+];
+
+const CHANNEL_FILTER_OPTIONS: { value: RevenueChannel; label: string }[] = [
+  { value: "ALL", label: "All" },
+  { value: "B2C", label: "B2C (direct)" },
+  { value: "B2B", label: "B2B (agent)" },
+];
+
+const PAYMENT_STATUS_FILTER_OPTIONS: {
+  value: RevenuePaymentStatus;
+  label: string;
+}[] = [
+  { value: "ALL", label: "All" },
+  { value: "PAID", label: "Paid" },
+  { value: "PARTIAL", label: "Partial" },
+  { value: "PENDING", label: "Pending" },
+];
+
 type Filters = {
   datePreset: RevenueDatePreset;
   fromDate: string;
@@ -93,7 +116,6 @@ type Filters = {
   hotelLabel: string;
   packageId: string;
   packageLabel: string;
-  supplierId: string;
   stateId: string;
   cityId: string;
 };
@@ -109,7 +131,6 @@ const DEFAULT_FILTERS: Filters = {
   hotelLabel: "",
   packageId: "",
   packageLabel: "",
-  supplierId: "",
   stateId: "",
   cityId: "",
 };
@@ -134,7 +155,6 @@ function dashboardParams(filters: Filters): RevenueDashboardParams {
     paymentStatus: filters.paymentStatus,
     hotelId: filters.hotelId || undefined,
     packageId: filters.packageId || undefined,
-    supplierId: filters.supplierId || undefined,
     stateId: filters.stateId || undefined,
     cityId: filters.cityId || undefined,
   };
@@ -206,7 +226,6 @@ export default function RevenueDashboardPage() {
     if (filters.paymentStatus !== DEFAULT_FILTERS.paymentStatus) count += 1;
     if (filters.hotelId) count += 1;
     if (filters.packageId) count += 1;
-    if (filters.supplierId) count += 1;
     if (filters.stateId) count += 1;
     if (filters.cityId) count += 1;
     if (filters.datePreset === "CUSTOM" && (filters.fromDate || filters.toDate)) {
@@ -260,9 +279,6 @@ export default function RevenueDashboardPage() {
             label: "Package",
             value: filters.packageLabel || "Selected package",
           }
-        : null,
-      filters.supplierId.trim()
-        ? { label: "Supplier", value: filters.supplierId.trim() }
         : null,
       filters.stateId
         ? { label: "State", value: stateName || filters.stateId }
@@ -468,22 +484,14 @@ export default function RevenueDashboardPage() {
         applyLabel="Apply"
       >
         <Field label="Time period">
-          <select
-            className={fieldClass}
+          <ReportFilterSelect
+            aria-label="Time period"
             value={draft.datePreset}
-            onChange={(event) =>
-              setDraft((prev) => ({
-                ...prev,
-                datePreset: event.target.value as RevenueDatePreset,
-              }))
+            options={DATE_PRESETS}
+            onChange={(datePreset) =>
+              setDraft((prev) => ({ ...prev, datePreset }))
             }
-          >
-            {DATE_PRESETS.map((option) => (
-              <option key={option.value} value={option.value}>
-                {option.label}
-              </option>
-            ))}
-          </select>
+          />
         </Field>
         {draft.datePreset === "CUSTOM" ? (
           <ReportCustomDateFields
@@ -495,53 +503,30 @@ export default function RevenueDashboardPage() {
           />
         ) : null}
         <Field label="Product">
-          <select
-            className={fieldClass}
+          <ReportFilterSelect
+            aria-label="Product"
             value={draft.product}
-            onChange={(event) =>
-              setDraft((prev) => ({
-                ...prev,
-                product: event.target.value as RevenueProduct,
-              }))
-            }
-          >
-            <option value="ALL">All</option>
-            <option value="HOTEL">Hotel</option>
-            <option value="PACKAGE">Package</option>
-          </select>
+            options={PRODUCT_FILTER_OPTIONS}
+            onChange={(product) => setDraft((prev) => ({ ...prev, product }))}
+          />
         </Field>
         <Field label="Channel">
-          <select
-            className={fieldClass}
+          <ReportFilterSelect
+            aria-label="Channel"
             value={draft.channel}
-            onChange={(event) =>
-              setDraft((prev) => ({
-                ...prev,
-                channel: event.target.value as RevenueChannel,
-              }))
-            }
-          >
-            <option value="ALL">All</option>
-            <option value="B2C">B2C (direct)</option>
-            <option value="B2B">B2B (agent)</option>
-          </select>
+            options={CHANNEL_FILTER_OPTIONS}
+            onChange={(channel) => setDraft((prev) => ({ ...prev, channel }))}
+          />
         </Field>
         <Field label="Payment status">
-          <select
-            className={fieldClass}
+          <ReportFilterSelect
+            aria-label="Payment status"
             value={draft.paymentStatus}
-            onChange={(event) =>
-              setDraft((prev) => ({
-                ...prev,
-                paymentStatus: event.target.value as RevenuePaymentStatus,
-              }))
+            options={PAYMENT_STATUS_FILTER_OPTIONS}
+            onChange={(paymentStatus) =>
+              setDraft((prev) => ({ ...prev, paymentStatus }))
             }
-          >
-            <option value="ALL">All</option>
-            <option value="PAID">Paid</option>
-            <option value="PARTIAL">Partial</option>
-            <option value="PENDING">Pending</option>
-          </select>
+          />
         </Field>
         <HotelLookupFilterField
           value={draft.hotelId}
@@ -557,62 +542,41 @@ export default function RevenueDashboardPage() {
             setDraft((prev) => ({ ...prev, packageId, packageLabel }))
           }
         />
-        <Field label="Supplier id">
-          <input
-            className={fieldClass}
-            value={draft.supplierId}
-            onChange={(event) =>
-              setDraft((prev) => ({
-                ...prev,
-                supplierId: event.target.value,
-              }))
+        <Field label="State">
+          <ReportFilterSelect
+            aria-label="State"
+            value={draft.stateId}
+            options={[
+              { value: "", label: "All states" },
+              ...states.map((state) => ({
+                value: String(state.id),
+                label: state.name,
+              })),
+            ]}
+            onChange={(stateId) =>
+              setDraft((prev) => ({ ...prev, stateId, cityId: "" }))
             }
-            placeholder="Packages only"
           />
         </Field>
-        <Field label="State">
-          <select
-            className={fieldClass}
-            value={draft.stateId}
-            onChange={(event) =>
-              setDraft((prev) => ({
-                ...prev,
-                stateId: event.target.value,
-                cityId: "",
-              }))
-            }
-          >
-            <option value="">All states</option>
-            {states.map((state) => (
-              <option key={state.id} value={state.id}>
-                {state.name}
-              </option>
-            ))}
-          </select>
-        </Field>
         <Field label="City">
-          <select
-            className={fieldClass}
+          <ReportFilterSelect
+            aria-label="City"
             value={draft.cityId}
-            onChange={(event) =>
-              setDraft((prev) => ({
-                ...prev,
-                cityId: event.target.value,
-              }))
-            }
-          >
-            <option value="">All cities</option>
-            {cities
-              .filter(
-                (city) =>
-                  !draft.stateId || String(city.stateId || "") === draft.stateId,
-              )
-              .map((city) => (
-                <option key={city.id} value={city.id}>
-                  {city.name}
-                </option>
-              ))}
-          </select>
+            options={[
+              { value: "", label: "All cities" },
+              ...cities
+                .filter(
+                  (city) =>
+                    !draft.stateId ||
+                    String(city.stateId || "") === draft.stateId,
+                )
+                .map((city) => ({
+                  value: String(city.id),
+                  label: city.name,
+                })),
+            ]}
+            onChange={(cityId) => setDraft((prev) => ({ ...prev, cityId }))}
+          />
         </Field>
       </ReportFilterDrawer>
     </div>

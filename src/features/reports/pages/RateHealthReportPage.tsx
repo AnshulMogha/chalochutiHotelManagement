@@ -1,12 +1,11 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router";
 import { Toast, useToast } from "@/components/ui/Toast";
 import { ExportButton } from "@/components/ui/ExportButton";
 import { DataTable, formatListCount } from "@/components/ui";
 import type { GridColDef } from "@mui/x-data-grid";
 import { cn } from "@/lib/utils";
-import { inventoryService } from "@/features/inventory/services/inventoryService";
-import { rateService } from "@/features/inventory/services/rateService";
+import { fetchReportRoomAndRatePlanFilterOptions } from "../utils/reportRoomRatePlanFilterOptions";
 import { useAuth } from "@/hooks/useAuth";
 import { canUseCrossHotelReportFilter } from "@/constants/roles";
 import { HotelLookupMultiSelectField } from "../components/HotelLookupFilterField";
@@ -33,6 +32,7 @@ import {
   ReportAppliedRange,
   ReportFilterActions,
   ReportFilterButton,
+  ReportFilterSelect,
   ReportRefreshButton,
 } from "../components/ReportFilterDrawer";
 import {
@@ -196,7 +196,6 @@ const DATE_PRESET_OPTIONS: { value: RateHealthDatePreset; label: string }[] = [
   { value: "LAST_365_DAYS", label: "Last 365 days" },
   { value: "NEXT_7_DAYS", label: "Next 7 days" },
   { value: "NEXT_30_DAYS", label: "Next 30 days" },
-  { value: "ALL_TIME", label: "All time" },
   { value: "CUSTOM", label: "Custom" },
 ];
 
@@ -265,6 +264,31 @@ export default function RateHealthReportPage() {
     (roomTypeIds.length ? 1 : 0) +
     (ratePlanIds.length ? 1 : 0);
 
+  const reportParams = useMemo(
+    () => ({
+      propertyIds: canFilterHotels
+        ? propertyIds
+        : hotelId
+          ? [hotelId]
+          : [],
+      datePreset,
+      fromDate: datePreset === "CUSTOM" ? fromDate : undefined,
+      toDate: datePreset === "CUSTOM" ? toDate : undefined,
+      roomTypeIds,
+      ratePlanIds,
+    }),
+    [
+      canFilterHotels,
+      hotelId,
+      propertyIds,
+      datePreset,
+      fromDate,
+      toDate,
+      roomTypeIds,
+      ratePlanIds,
+    ],
+  );
+
   useEffect(() => {
     if ((!canFilterHotels && !hotelId) || customRangeInvalid) return;
     let cancelled = false;
@@ -272,16 +296,7 @@ export default function RateHealthReportPage() {
     setError(null);
     void rateHealthReportService
       .getReport({
-        propertyIds: canFilterHotels
-          ? propertyIds
-          : hotelId
-            ? [hotelId]
-            : [],
-        datePreset,
-        fromDate: datePreset === "CUSTOM" ? fromDate : undefined,
-        toDate: datePreset === "CUSTOM" ? toDate : undefined,
-        roomTypeIds,
-        ratePlanIds,
+        ...reportParams,
         page,
         size: pageSize,
       })
@@ -307,12 +322,7 @@ export default function RateHealthReportPage() {
   }, [
     hotelId,
     canFilterHotels,
-    propertyIds,
-    datePreset,
-    fromDate,
-    toDate,
-    roomTypeIds,
-    ratePlanIds,
+    reportParams,
     page,
     pageSize,
     customRangeInvalid,
@@ -335,41 +345,27 @@ export default function RateHealthReportPage() {
     }
     let cancelled = false;
     const today = new Date().toISOString().slice(0, 10);
-    (async () => {
-      const [rooms, plans] = await Promise.all([
-        inventoryService.getCalendar(optionHotelId, today, today).catch(() => []),
-        rateService.getHotelRatePlans(optionHotelId).catch(() => []),
-      ]);
+    const calendarFrom = report?.dateRange.fromDate || today;
+    const calendarTo = report?.dateRange.toDate || calendarFrom;
+    void fetchReportRoomAndRatePlanFilterOptions(
+      optionHotelId,
+      calendarFrom,
+      calendarTo,
+    ).then((options) => {
       if (cancelled) return;
-      setRoomOptions(
-        mergeIdOptions(
-          [],
-          rooms.map((room) => ({ id: room.roomId, name: room.roomName })),
-        ),
-      );
-      const nameCounts = new Map<string, number>();
-      for (const plan of plans) {
-        const name = plan.ratePlanName || "Rate plan";
-        nameCounts.set(name, (nameCounts.get(name) ?? 0) + 1);
-      }
-      setRatePlanOptions(
-        mergeIdOptions(
-          [],
-          plans.map((plan) => ({
-            id: plan.ratePlanId,
-            name:
-              (nameCounts.get(plan.ratePlanName || "Rate plan") ?? 0) > 1 &&
-              plan.roomName
-                ? `${plan.ratePlanName} · ${plan.roomName}`
-                : plan.ratePlanName || `Rate plan ${plan.ratePlanId}`,
-          })),
-        ),
-      );
-    })();
+      setRoomOptions(options.roomOptions);
+      setRatePlanOptions(options.ratePlanOptions);
+    });
     return () => {
       cancelled = true;
     };
-  }, [hotelId, canFilterHotels, propertyIds]);
+  }, [
+    hotelId,
+    canFilterHotels,
+    propertyIds,
+    report?.dateRange.fromDate,
+    report?.dateRange.toDate,
+  ]);
 
   useEffect(() => {
     if (!report?.rates.length) return;
@@ -462,18 +458,7 @@ export default function RateHealthReportPage() {
     setExportStatus("QUEUED");
     try {
       await rateHealthReportService.exportReport({
-        params: {
-          propertyIds: canFilterHotels
-            ? propertyIds
-            : hotelId
-              ? [hotelId]
-              : [],
-          datePreset,
-          fromDate: datePreset === "CUSTOM" ? fromDate : undefined,
-          toDate: datePreset === "CUSTOM" ? toDate : undefined,
-          roomTypeIds,
-          ratePlanIds,
-        },
+        params: reportParams,
         format,
         defaultFileName: `rate-health-${report?.dateRange.fromDate || "report"}`,
         onStatus: setExportStatus,
@@ -730,22 +715,14 @@ export default function RateHealthReportPage() {
                 <label className="mb-1 block text-xs text-slate-500">
                   Time period
                 </label>
-                <select
+                <ReportFilterSelect
+                  aria-label="Time period"
                   value={draft.datePreset}
-                  onChange={(e) =>
-                    setDraft((prev) => ({
-                      ...prev,
-                      datePreset: e.target.value as RateHealthDatePreset,
-                    }))
+                  options={DATE_PRESET_OPTIONS}
+                  onChange={(datePreset) =>
+                    setDraft((prev) => ({ ...prev, datePreset }))
                   }
-                  className="w-full cursor-pointer rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-indigo-400 focus:outline-none"
-                >
-                  {DATE_PRESET_OPTIONS.map((option) => (
-                    <option key={option.value} value={option.value}>
-                      {option.label}
-                    </option>
-                  ))}
-                </select>
+                />
 
                 {draft.datePreset === "CUSTOM" ? (
                   <>

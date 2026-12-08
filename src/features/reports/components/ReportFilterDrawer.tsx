@@ -8,6 +8,9 @@ import {
 } from "@/components/ui/reportToolbar";
 import { formatReportDate } from "./reportUiHelpers";
 
+export { ReportFilterSelect } from "./ReportFilterSelect";
+export type { ReportFilterSelectOption } from "./ReportFilterSelect";
+
 export function ReportFilterButton({
   onClick,
   activeCount = 0,

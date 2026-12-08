@@ -61,6 +61,64 @@ const TRANSPORT_FINANCE_DOC_TYPES: Array<{ type: DocumentType; label: string }> 
     { type: "ADDRESS_PROOF", label: "Address Proof" },
   ];
 
+const DOC_ACTION_BUTTON_CLASS =
+  "inline-flex h-8 w-full items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 text-[11px] font-semibold text-[#2f3d95] shadow-sm transition-colors hover:border-[#2f3d95]/30 hover:bg-[#eef2ff] disabled:cursor-wait disabled:opacity-60";
+
+const DOC_ACTION_BUTTON_MUTED_CLASS =
+  "inline-flex h-8 w-full items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 text-[11px] font-semibold text-slate-700 shadow-sm transition-colors hover:border-slate-300 hover:bg-white disabled:cursor-wait disabled:opacity-60";
+
+const SECONDARY_LINK_BUTTON_CLASS =
+  "inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-[12px] font-semibold text-[#2f3d95] shadow-sm transition-colors hover:border-[#2f3d95]/25 hover:bg-[#eef2ff]";
+
+function DocumentActionButtons({
+  disabled,
+  loading,
+  onView,
+  onDownload,
+  layout = "stack",
+}: {
+  disabled?: boolean;
+  loading?: boolean;
+  onView: () => void;
+  onDownload: () => void;
+  /** `stack` avoids overlap in narrow document cards; `row` for wide panels. */
+  layout?: "stack" | "row";
+}) {
+  return (
+    <div
+      className={cn(
+        "mt-2 gap-1.5",
+        layout === "row"
+          ? "grid grid-cols-2 sm:max-w-sm"
+          : "flex flex-col",
+      )}
+    >
+      <button
+        type="button"
+        className={DOC_ACTION_BUTTON_CLASS}
+        disabled={disabled || loading}
+        onClick={onView}
+      >
+        {loading ? (
+          <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
+        ) : (
+          <Eye className="h-3.5 w-3.5 shrink-0" />
+        )}
+        View
+      </button>
+      <button
+        type="button"
+        className={DOC_ACTION_BUTTON_MUTED_CLASS}
+        disabled={disabled || loading}
+        onClick={onDownload}
+      >
+        <Download className="h-3.5 w-3.5 shrink-0" />
+        Download
+      </button>
+    </div>
+  );
+}
+
 function StatusPill({ value }: { value?: string | null }) {
   return <VendorBeneficiaryStatusPill value={value} />;
 }
@@ -366,16 +424,14 @@ export default function VendorBankVerificationDetailPage() {
     }
   };
 
-  const handleViewDocument = async (document: Document) => {
-    const docId = getDocumentId(document);
-    setViewingDocId(docId);
-    try {
+  const resolveDocumentUrl = useCallback(
+    async (doc: Document): Promise<string | null> => {
+      const docId = getDocumentId(doc);
       let url = "";
       const isTransport = detail?.vendorType === "TRANSPORT";
       if (!isTransport && usesSignedDocumentDownloadUrls()) {
         if (docId == null || !detail?.vendorId) {
-          showToast("Document id missing", "error");
-          return;
+          return null;
         }
         const data = await adminService.getHotelDocumentDownloadUrl(
           detail.vendorId,
@@ -384,19 +440,47 @@ export default function VendorBankVerificationDetailPage() {
         url = String(data.downloadUrl || "").trim();
       }
       if (!url) {
-        url = getStoredDocumentUrl(document);
+        url = getStoredDocumentUrl(doc);
       }
+      return url || null;
+    },
+    [detail?.vendorId, detail?.vendorType],
+  );
+
+  const runDocumentAction = async (
+    doc: Document,
+    mode: "view" | "download",
+  ) => {
+    const docId = getDocumentId(doc);
+    setViewingDocId(docId);
+    try {
+      const url = await resolveDocumentUrl(doc);
       if (!url) {
         showToast("Document URL not available", "error");
         return;
       }
-      window.open(url, "_blank", "noopener,noreferrer");
+      if (mode === "view") {
+        window.open(url, "_blank", "noopener,noreferrer");
+        return;
+      }
+      const link = window.document.createElement("a");
+      link.href = url;
+      link.target = "_blank";
+      link.rel = "noreferrer";
+      link.download = doc.fileName?.trim() || "document";
+      link.click();
     } catch (error) {
       showToast(extractErrorMessage(error), "error");
     } finally {
       setViewingDocId(null);
     }
   };
+
+  const handleViewDocument = (doc: Document) =>
+    void runDocumentAction(doc, "view");
+
+  const handleDownloadDocument = (doc: Document) =>
+    void runDocumentAction(doc, "download");
 
   if (!canView) {
     return (
@@ -516,8 +600,8 @@ export default function VendorBankVerificationDetailPage() {
                   className={cn(
                     "mt-2.5 grid grid-cols-1 gap-2",
                     financeDocTypes.length > 3
-                      ? "sm:grid-cols-2 lg:grid-cols-4"
-                      : "sm:grid-cols-3",
+                      ? "sm:grid-cols-2 xl:grid-cols-4"
+                      : "sm:grid-cols-2 lg:grid-cols-3",
                   )}
                 >
                   {financeDocTypes.map(({ type, label }) => {
@@ -528,7 +612,7 @@ export default function VendorBankVerificationDetailPage() {
                     return (
                       <div
                         key={type}
-                        className="flex min-w-0 flex-col rounded-lg border border-slate-100 bg-slate-50 px-3 py-2.5"
+                        className="flex min-w-0 flex-col overflow-hidden rounded-lg border border-slate-100 bg-slate-50 px-3 py-2.5"
                       >
                         <p className="text-[12px] font-semibold text-slate-800">
                           {label}
@@ -549,31 +633,11 @@ export default function VendorBankVerificationDetailPage() {
                             >
                               {doc.fileName || "Uploaded document"}
                             </p>
-                            <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] font-semibold">
-                              <button
-                                type="button"
-                                className="inline-flex items-center gap-1 text-[#2f3d95] hover:underline disabled:opacity-60"
-                                disabled={isOpening}
-                                onClick={() => void handleViewDocument(doc)}
-                              >
-                                {isOpening ? (
-                                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                                ) : (
-                                  <Eye className="h-3.5 w-3.5" />
-                                )}
-                                View document
-                              </button>
-                              <span className="text-slate-300">·</span>
-                              <button
-                                type="button"
-                                className="inline-flex items-center gap-1 text-[#2f3d95] hover:underline disabled:opacity-60"
-                                disabled={isOpening}
-                                onClick={() => void handleViewDocument(doc)}
-                              >
-                                <Download className="h-3.5 w-3.5" />
-                                Download
-                              </button>
-                            </div>
+                            <DocumentActionButtons
+                              loading={isOpening}
+                              onView={() => handleViewDocument(doc)}
+                              onDownload={() => handleDownloadDocument(doc)}
+                            />
                           </>
                         ) : null}
                       </div>
@@ -617,23 +681,17 @@ export default function VendorBankVerificationDetailPage() {
                 }
               >
                 <div className="space-y-2.5">
-                  <div className="flex items-center justify-between gap-3 rounded-lg border border-slate-100 bg-slate-50 px-3 py-2.5">
-                    <p className="text-[12px] font-medium text-slate-600">
+                  <div className="flex items-center justify-between gap-3 rounded-lg border border-slate-200 bg-white px-3 py-2.5 shadow-sm">
+                    <p className="text-[12px] font-medium text-slate-700">
                       Internal bank verification
                     </p>
-                    <span className="inline-flex min-w-[7.5rem] justify-end">
-                      <StatusPill
-                        value={detail.internalBankVerificationStatus}
-                      />
-                    </span>
+                    <StatusPill value={detail.internalBankVerificationStatus} />
                   </div>
-                  <div className="flex items-center justify-between gap-3 rounded-lg border border-slate-100 bg-slate-50 px-3 py-2.5">
-                    <p className="text-[12px] font-medium text-slate-600">
+                  <div className="flex items-center justify-between gap-3 rounded-lg border border-slate-200 bg-white px-3 py-2.5 shadow-sm">
+                    <p className="text-[12px] font-medium text-slate-700">
                       Beneficiary status
                     </p>
-                    <span className="inline-flex min-w-[7.5rem] justify-end">
-                      <StatusPill value={detail.beneficiaryStatus} />
-                    </span>
+                    <StatusPill value={detail.beneficiaryStatus} />
                   </div>
                 </div>
               </DetailSection>
@@ -766,21 +824,42 @@ export default function VendorBankVerificationDetailPage() {
 
                 <div className="border-t border-amber-100 px-3.5 py-2.5">
                   {changeRequest.bankProofDocumentUrl ? (
-                    <a
-                      href={changeRequest.bankProofDocumentUrl}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="flex items-center justify-between gap-3 rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-[13px] font-semibold text-slate-800 hover:bg-slate-50"
-                    >
-                      <span className="inline-flex min-w-0 items-center gap-2">
-                        <FileText className="h-4 w-4 shrink-0 text-amber-700" />
-                        <span className="truncate">Bank proof</span>
-                      </span>
-                      <span className="inline-flex shrink-0 items-center gap-1 text-[12px] font-semibold text-[#2f3d95]">
-                        <Eye className="h-3.5 w-3.5" />
-                        View / Download
-                      </span>
-                    </a>
+                    <div className="rounded-lg border border-slate-200 bg-white p-3 shadow-sm">
+                      <div className="flex min-w-0 items-center gap-2">
+                        <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-amber-50 text-amber-700 ring-1 ring-amber-200/80">
+                          <FileText className="h-4 w-4" />
+                        </span>
+                        <div className="min-w-0">
+                          <p className="text-[12px] font-semibold text-slate-800">
+                            Bank proof
+                          </p>
+                          <p className="truncate text-[11px] text-slate-500">
+                            Supporting document for bank change
+                          </p>
+                        </div>
+                      </div>
+                      <div className="mt-2 flex flex-col gap-1.5 sm:grid sm:max-w-md sm:grid-cols-2">
+                        <a
+                          href={changeRequest.bankProofDocumentUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          className={DOC_ACTION_BUTTON_CLASS}
+                        >
+                          <Eye className="h-3.5 w-3.5 shrink-0" />
+                          View
+                        </a>
+                        <a
+                          href={changeRequest.bankProofDocumentUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          download
+                          className={DOC_ACTION_BUTTON_MUTED_CLASS}
+                        >
+                          <Download className="h-3.5 w-3.5 shrink-0" />
+                          Download
+                        </a>
+                      </div>
+                    </div>
                   ) : (
                     <div className="rounded-lg border border-dashed border-slate-200 bg-white px-3 py-2.5 text-[12px] text-slate-500">
                       No bank proof document attached
@@ -972,8 +1051,9 @@ export default function VendorBankVerificationDetailPage() {
                   onClick={() =>
                     navigate(ROUTES.REPORTS.VENDOR_BANK_VERIFICATION)
                   }
-                  className="text-[12px] font-semibold text-[#2f3d95] hover:underline"
+                  className={SECONDARY_LINK_BUTTON_CLASS}
                 >
+                  <ArrowLeft className="h-3.5 w-3.5" />
                   Return to list
                 </button>
               </div>

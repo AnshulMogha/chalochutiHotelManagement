@@ -1,4 +1,10 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from "react";
 import { useSearchParams } from "react-router";
 import {
   BadgeCheck,
@@ -25,13 +31,22 @@ import {
   canViewHotelCommissionReports,
 } from "@/constants/roles";
 import { extractErrorMessage } from "@/features/reports/components/ReportJsonPanel";
-import { ReportRefreshButton } from "@/features/reports/components/ReportFilterDrawer";
+import {
+  ReportAppliedFilters,
+  ReportAppliedRange,
+  ReportFilterButton,
+  ReportFilterDrawer,
+  ReportRefreshButton,
+} from "@/features/reports/components/ReportFilterDrawer";
+import {
+  FinanceKpiCard,
+  FINANCE_KPI_TONES,
+} from "@/features/reports/components/hotelFinancialMisUi";
 import {
   ReportPageHeader,
   formatStatusLabel,
 } from "@/features/reports/components/reportUiHelpers";
 import {
-  CommissionStatCard,
   InvoiceStatusPill,
   currentYearMonth,
   formatCommissionMoney,
@@ -63,7 +78,39 @@ const TAB_ITEMS: { id: HotelFinancialReportTab; label: string }[] = [
 
 const TAB_IDS = TAB_ITEMS.map((tab) => tab.id) as string[];
 
+type PageFilters = {
+  reportingMonth: string;
+  invoiceStatusFilter: InvoiceStatusFilter;
+};
+
+function createDefaultPageFilters(): PageFilters {
+  return {
+    reportingMonth: previousYearMonth(),
+    invoiceStatusFilter: "ALL",
+  };
+}
+
+const FILTER_FIELD_CLASS =
+  "w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 shadow-sm outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-100";
+
 const TH_CLASS = "whitespace-nowrap px-3 py-2 font-semibold";
+
+function FilterField({
+  label,
+  children,
+}: {
+  label: string;
+  children: ReactNode;
+}) {
+  return (
+    <label className="block text-sm">
+      <span className="mb-1 block text-xs font-medium text-slate-600">
+        {label}
+      </span>
+      {children}
+    </label>
+  );
+}
 
 function errorMessageOr(err: unknown, fallback: string) {
   const message = extractErrorMessage(err);
@@ -77,7 +124,7 @@ function formatRate(value: number | null | undefined) {
 
 function SectionHeader({ title }: { title: string }) {
   return (
-    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-[#f4f6fb] px-4 py-3">
+    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 bg-slate-50/80 px-4 py-3">
       <h2 className="text-sm font-semibold text-slate-900">{title}</h2>
     </div>
   );
@@ -105,9 +152,9 @@ export default function HotelFinancialReportsPage() {
   const canView = canViewHotelCommissionReports(user?.roles);
   const canGenerate = canGenerateHotelCommissionReports(user?.roles);
 
-  const [reportingMonth, setReportingMonth] = useState(previousYearMonth());
-  const [invoiceStatusFilter, setInvoiceStatusFilter] =
-    useState<InvoiceStatusFilter>("ALL");
+  const [filters, setFilters] = useState<PageFilters>(createDefaultPageFilters);
+  const [draft, setDraft] = useState<PageFilters>(createDefaultPageFilters);
+  const [filterOpen, setFilterOpen] = useState(false);
   const [statements, setStatements] = useState<HotelCommissionStatement[]>([]);
   const [statement, setStatement] = useState<HotelCommissionStatement | null>(
     null,
@@ -139,7 +186,7 @@ export default function HotelFinancialReportsPage() {
         );
         setStatements(page.content);
         const match = page.content.find(
-          (row) => row.reportingYearMonth === reportingMonth,
+          (row) => row.reportingYearMonth === filters.reportingMonth,
         );
         if (!match) {
           setStatement(null);
@@ -160,7 +207,7 @@ export default function HotelFinancialReportsPage() {
       try {
         const data = await hotelCommissionReportService.getTcsTdsReport(
           hotelId,
-          reportingMonth,
+          filters.reportingMonth,
         );
         setTaxReport(data);
       } catch (err) {
@@ -174,7 +221,7 @@ export default function HotelFinancialReportsPage() {
     } finally {
       setLoading(false);
     }
-  }, [hotelId, reportingMonth, canView]);
+  }, [hotelId, filters.reportingMonth, canView]);
 
   useEffect(() => {
     void load();
@@ -193,10 +240,10 @@ export default function HotelFinancialReportsPage() {
 
   const invoiceStatus = resolveInvoiceStatus(statement);
   const statusFilterPass =
-    invoiceStatusFilter === "ALL" ||
-    (invoiceStatusFilter === "NONE"
+    filters.invoiceStatusFilter === "ALL" ||
+    (filters.invoiceStatusFilter === "NONE"
       ? invoiceStatus === "NONE"
-      : invoiceStatus === invoiceStatusFilter);
+      : invoiceStatus === filters.invoiceStatusFilter);
 
   const visibleStatement = statusFilterPass ? statement : null;
   const commissionLines = useMemo(
@@ -214,7 +261,7 @@ export default function HotelFinancialReportsPage() {
   const statementLocked = ["APPROVED", "INVOICED", "ISSUED"].includes(
     statementStatus,
   );
-  const monthNotClosed = reportingMonth >= currentYearMonth();
+  const monthNotClosed = filters.reportingMonth >= currentYearMonth();
   const canSubmitReview = canGenerate && statementStatus === "DRAFT";
   const hasBillableCommission =
     Number(statement?.grossCommission ?? 0) > 0 &&
@@ -260,11 +307,11 @@ export default function HotelFinancialReportsPage() {
     try {
       const draft = await hotelCommissionReportService.generateDraft(
         hotelId,
-        reportingMonth,
+        filters.reportingMonth,
       );
       applyStatementUpdate(draft);
       showToast(
-        `Commission statement generated for ${formatReportingMonthLabel(reportingMonth)}`,
+        `Commission statement generated for ${formatReportingMonthLabel(filters.reportingMonth)}`,
         "success",
       );
     } catch (err) {
@@ -316,7 +363,7 @@ export default function HotelFinancialReportsPage() {
     try {
       await hotelCommissionReportService.downloadCompleteFinancialExcel(
         hotelId,
-        reportingMonth,
+        filters.reportingMonth,
       );
       showToast("Hotel financial report Excel downloaded", "success");
     } catch (err) {
@@ -326,6 +373,71 @@ export default function HotelFinancialReportsPage() {
     } finally {
       setDownloadingExcel(false);
     }
+  };
+
+  const activeFilterCount = useMemo(() => {
+    let count = 0;
+    if (filters.invoiceStatusFilter !== "ALL") count += 1;
+    if (filters.reportingMonth !== previousYearMonth()) count += 1;
+    return count;
+  }, [filters]);
+
+  const appliedFilterItems = useMemo(() => {
+    const invoiceStatusLabel = INVOICE_STATUS_OPTIONS.find(
+      (option) => option.value === filters.invoiceStatusFilter,
+    )?.label;
+    return [
+      {
+        label: "Month",
+        value: formatReportingMonthLabel(filters.reportingMonth),
+      },
+      filters.invoiceStatusFilter !== "ALL"
+        ? {
+            label: "Invoice status",
+            value: invoiceStatusLabel ?? filters.invoiceStatusFilter,
+          }
+        : null,
+      taxReport?.hotelName ? { label: "Hotel", value: taxReport.hotelName } : null,
+      statement?.statementStatus
+        ? {
+            label: "Statement",
+            value: formatStatusLabel(statement.statementStatus),
+          }
+        : null,
+      invoiceStatus !== "NONE"
+        ? { label: "Invoice", value: formatStatusLabel(invoiceStatus) }
+        : null,
+      visibleStatement?.invoice?.invoiceNumber
+        ? { label: "Invoice no.", value: visibleStatement.invoice.invoiceNumber }
+        : null,
+      visibleStatement?.statementNumber
+        ? { label: "Statement no.", value: visibleStatement.statementNumber }
+        : null,
+    ];
+  }, [
+    filters,
+    taxReport?.hotelName,
+    statement?.statementStatus,
+    invoiceStatus,
+    visibleStatement?.invoice?.invoiceNumber,
+    visibleStatement?.statementNumber,
+  ]);
+
+  const openFilters = () => {
+    setDraft(filters);
+    setFilterOpen(true);
+  };
+
+  const applyFilters = () => {
+    setFilters(draft);
+    setFilterOpen(false);
+  };
+
+  const resetFilters = () => {
+    const cleared = createDefaultPageFilters();
+    setDraft(cleared);
+    setFilters(cleared);
+    setFilterOpen(false);
   };
 
   const onDownloadPdf = async () => {
@@ -344,170 +456,125 @@ export default function HotelFinancialReportsPage() {
     }
   };
 
+  const taxEmpty = !loading && !taxError && taxLines.length === 0;
+
+  const toolbarActions = (
+    <div className="flex flex-wrap items-center gap-2">
+      <ReportAppliedRange
+        detail={formatReportingMonthLabel(filters.reportingMonth)}
+      />
+      <ReportFilterButton
+        onClick={openFilters}
+        activeCount={activeFilterCount}
+        open={filterOpen}
+        label="Filters"
+      />
+      <ExportButton
+        iconOnly
+        disabled={!hotelId || downloadingExcel || downloadingPdf}
+        exporting={downloadingExcel || downloadingPdf}
+        exportingLabel={
+          downloadingPdf ? "Downloading PDF…" : "Downloading Excel…"
+        }
+        onExportExcel={() => void onDownloadExcel()}
+        onExportPDF={pdfEnabled ? () => void onDownloadPdf() : undefined}
+      />
+      <ReportRefreshButton onClick={() => void load()} loading={loading} />
+      {canGenerate && hotelId ? (
+        <button
+          type="button"
+          onClick={() => void onGenerate()}
+          disabled={
+            generating || loading || statementLocked || monthNotClosed
+          }
+          title={
+            monthNotClosed
+              ? "Commission statements can only be generated for closed (past) months"
+              : statementLocked
+                ? "Approved/invoiced/issued statements are locked and cannot be regenerated"
+                : `Generate or refresh draft for ${formatReportingMonthLabel(filters.reportingMonth)}`
+          }
+          className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-emerald-700 px-3 text-sm font-medium text-white hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-60"
+        >
+          {generating ? (
+            <Loader2 className="h-4 w-4 animate-spin" />
+          ) : (
+            <FilePlus2 className="h-4 w-4" />
+          )}
+          {statement ? "Regenerate draft" : "Generate statement"}
+        </button>
+      ) : null}
+      {hotelId ? (
+        <button
+          type="button"
+          onClick={() => setHistoryOpen(true)}
+          className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-sm font-medium text-slate-700 hover:bg-slate-50"
+        >
+          <History className="h-4 w-4" />
+          Invoice history
+        </button>
+      ) : null}
+    </div>
+  );
+
   if (!canView) {
     return (
-      <div className="rounded-xl border border-amber-200 bg-amber-50 p-6 text-sm text-amber-900">
-        You do not have permission to view hotel commission reports.
+      <div className="min-h-full bg-slate-50 px-3 py-4 sm:px-5">
+        <div className="mx-auto max-w-[1400px] rounded-xl border border-amber-200 bg-amber-50 p-6 text-sm text-amber-900">
+          You do not have permission to view hotel commission reports.
+        </div>
       </div>
     );
   }
 
   if (!hotelId) {
     return (
-      <div className="space-y-3">
-        <ReportPageHeader
-          icon={Receipt}
-          iconClassName="bg-slate-800"
-          title="Hotel Commission Reports"
-          description="Select a hotel from top bar."
-        />
-        <div className="flex min-h-70 items-center justify-center rounded-xl border border-dashed border-slate-200 bg-white">
-          <p className="text-sm text-slate-500">Select a hotel from top bar.</p>
+      <div className="min-h-full bg-slate-50">
+        <div className="mx-auto max-w-[1400px] space-y-3 px-3 py-4 sm:px-5">
+          <ReportPageHeader
+            icon={Receipt}
+            iconClassName="bg-gradient-to-br from-slate-700 to-slate-900"
+            title="Hotel Commission Reports"
+            description="Commission, TCS and TDS by reporting month. Select a hotel from the top bar."
+          />
+          <div className="flex min-h-70 items-center justify-center rounded-2xl border border-dashed border-slate-200 bg-white shadow-sm">
+            <p className="text-sm text-slate-500">
+              Select a hotel from the top bar.
+            </p>
+          </div>
         </div>
       </div>
     );
   }
 
-  const taxEmpty = !loading && !taxError && taxLines.length === 0;
-
   return (
-    <div className="space-y-3">
-      <ReportPageHeader
-        icon={Receipt}
-        iconClassName="bg-slate-800"
-        title="Hotel Commission Reports"
-        description={
-          <>
-            Commission, TCS and TDS for{" "}
-            <span className="font-medium text-slate-700">
-              {formatReportingMonthLabel(reportingMonth)}
-            </span>
-            {taxReport?.hotelName ? (
-              <>
-                {" · "}
-                <span className="font-medium text-slate-700">
-                  {taxReport.hotelName}
-                </span>
-              </>
-            ) : null}
-          </>
-        }
-        actions={
-          <div className="flex flex-wrap items-center gap-2">
-            {canGenerate ? (
-              <button
-                type="button"
-                onClick={() => void onGenerate()}
-                disabled={
-                  generating || loading || statementLocked || monthNotClosed
-                }
-                title={
-                  monthNotClosed
-                    ? "Commission statements can only be generated for closed (past) months"
-                    : statementLocked
-                      ? "Approved/invoiced/issued statements are locked and cannot be regenerated"
-                      : `Generate or refresh draft for ${formatReportingMonthLabel(reportingMonth)}`
-                }
-                className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-emerald-700 px-3 text-sm font-medium text-white hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-60"
-              >
-                {generating ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                ) : (
-                  <FilePlus2 className="h-4 w-4" />
-                )}
-                {statement ? "Regenerate draft" : "Generate statement"}
-              </button>
-            ) : null}
-            <button
-              type="button"
-              onClick={() => setHistoryOpen(true)}
-              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-sm font-medium text-slate-700 hover:bg-slate-50"
-            >
-              <History className="h-4 w-4" />
-              Invoice history
-            </button>
-            <ExportButton
-              iconOnly
-              disabled={downloadingExcel || downloadingPdf}
-              exporting={downloadingExcel || downloadingPdf}
-              exportingLabel={
-                downloadingPdf ? "Downloading PDF…" : "Downloading Excel…"
-              }
-              onExportExcel={() => void onDownloadExcel()}
-              onExportPDF={
-                pdfEnabled ? () => void onDownloadPdf() : undefined
-              }
-            />
-            <ReportRefreshButton
-              onClick={() => void load()}
-              loading={loading}
-            />
-          </div>
-        }
+    <div className="min-h-full bg-slate-50">
+      <Toast
+        message={toast.message}
+        type={toast.type}
+        isVisible={toast.isVisible}
+        onClose={hideToast}
       />
+      <div className="mx-auto max-w-[1400px] space-y-3 px-3 py-4 sm:px-5">
+        <ReportPageHeader
+          icon={Receipt}
+          iconClassName="bg-gradient-to-br from-slate-700 to-slate-900"
+          title="Hotel Commission Reports"
+          description="Commission, TCS and TDS by reporting month."
+          actions={toolbarActions}
+        />
 
-      <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <label className="block text-sm">
-            <span className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-500">
-              Reporting month
-            </span>
-            <input
-              type="month"
-              value={reportingMonth}
-              max={previousYearMonth()}
-              onChange={(e) => {
-                if (e.target.value) setReportingMonth(e.target.value);
-              }}
-              className="h-10 w-full rounded-lg border border-slate-200 px-3 text-sm text-slate-900 outline-none focus:border-sky-400 focus:ring-2 focus:ring-sky-100"
-            />
-          </label>
-          <label className="block text-sm">
-            <span className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-500">
-              Invoice status
-            </span>
-            <select
-              value={invoiceStatusFilter}
-              onChange={(e) =>
-                setInvoiceStatusFilter(e.target.value as InvoiceStatusFilter)
-              }
-              className="h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-900 outline-none focus:border-sky-400 focus:ring-2 focus:ring-sky-100"
-            >
-              {INVOICE_STATUS_OPTIONS.map((opt) => (
-                <option key={opt.value} value={opt.value}>
-                  {opt.label}
-                </option>
-              ))}
-            </select>
-          </label>
-          <div className="flex items-end sm:col-span-2 lg:col-span-2">
-            <div className="flex flex-wrap items-center gap-2 text-sm text-slate-600">
-              <span>Statement:</span>
-              <InvoiceStatusPill
-                status={statement?.statementStatus || "NONE"}
-              />
-              <span>Invoice:</span>
-              <InvoiceStatusPill status={invoiceStatus} />
-              {visibleStatement?.invoice?.invoiceNumber ? (
-                <span className="font-medium text-slate-800">
-                  {visibleStatement.invoice.invoiceNumber}
-                </span>
-              ) : null}
-              {visibleStatement?.statementNumber ? (
-                <span className="text-slate-400">
-                  · Statement {visibleStatement.statementNumber}
-                </span>
-              ) : null}
-            </div>
+        {appliedFilterItems.some(Boolean) ? (
+          <div className="rounded-2xl border border-slate-200/80 bg-white px-4 py-2.5 shadow-sm">
+            <ReportAppliedFilters items={appliedFilterItems} />
           </div>
-        </div>
-      </div>
+        ) : null}
 
-      <ReportSectionTabs
-        tabs={TAB_ITEMS}
-        activeId={activeTab}
-        onChange={onTabChange}
-      />
+        <ReportSectionTabs
+          tabs={TAB_ITEMS}
+          activeId={activeTab}
+          onChange={onTabChange}
+        />
 
       {error && activeTab === "commission" ? (
         <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">
@@ -528,7 +595,7 @@ export default function HotelFinancialReportsPage() {
       {activeTab === "commission" ? (
         <>
           {canGenerate && statement ? (
-            <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+            <div className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm">
               <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <p className="text-sm font-semibold text-slate-900">
@@ -588,8 +655,8 @@ export default function HotelFinancialReportsPage() {
             </div>
           ) : null}
 
-          <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
-            <CommissionStatCard
+          <div className="grid grid-cols-2 gap-1.5 lg:grid-cols-4">
+            <FinanceKpiCard
               label="Total commission"
               value={
                 loading
@@ -597,9 +664,9 @@ export default function HotelFinancialReportsPage() {
                   : formatCommissionMoney(visibleStatement?.grossCommission)
               }
               icon={IndianRupee}
-              tone="navy"
+              tone={FINANCE_KPI_TONES.customer}
             />
-            <CommissionStatCard
+            <FinanceKpiCard
               label="Total GST"
               value={
                 loading
@@ -607,10 +674,10 @@ export default function HotelFinancialReportsPage() {
                   : formatCommissionMoney(visibleStatement?.totalTax)
               }
               icon={Receipt}
-              tone="sky"
+              tone={FINANCE_KPI_TONES.collected}
             />
-            <CommissionStatCard
-              label="Total Invoice Value"
+            <FinanceKpiCard
+              label="Total invoice value"
               value={
                 loading
                   ? "…"
@@ -620,9 +687,9 @@ export default function HotelFinancialReportsPage() {
                     )
               }
               icon={FileText}
-              tone="indigo"
+              tone={FINANCE_KPI_TONES.ota}
             />
-            <CommissionStatCard
+            <FinanceKpiCard
               label="Eligible bookings"
               value={
                 loading
@@ -632,11 +699,11 @@ export default function HotelFinancialReportsPage() {
                     )
               }
               icon={Users}
-              tone="rose"
+              tone={FINANCE_KPI_TONES.bookings}
             />
           </div>
 
-          <section className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+          <section className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm">
             <SectionHeader title="Booking-wise commission" />
 
             {loading ? (
@@ -649,7 +716,7 @@ export default function HotelFinancialReportsPage() {
                   <div className="space-y-3">
                     <p>
                       No commission statement for{" "}
-                      {formatReportingMonthLabel(reportingMonth)}.
+                      {formatReportingMonthLabel(filters.reportingMonth)}.
                       {canGenerate
                         ? " Generate a draft for this hotel and month (including past months)."
                         : " Ask Finance to generate the statement for this hotel and month."}
@@ -746,44 +813,44 @@ export default function HotelFinancialReportsPage() {
 
       {activeTab === "tcs" ? (
         <>
-          <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
-            <CommissionStatCard
+          <div className="grid grid-cols-2 gap-1.5 lg:grid-cols-4">
+            <FinanceKpiCard
               label="Total TCS"
               value={loading ? "…" : formatCommissionMoney(taxReport?.totalTcs)}
               icon={IndianRupee}
-              tone="navy"
+              tone={FINANCE_KPI_TONES.customer}
             />
-            <CommissionStatCard
-              label="TCS Base"
+            <FinanceKpiCard
+              label="TCS base"
               value={
                 loading
                   ? "…"
                   : formatCommissionMoney(taxReport?.totalTcsBaseAmount)
               }
               icon={Receipt}
-              tone="sky"
+              tone={FINANCE_KPI_TONES.collected}
             />
-            <CommissionStatCard
+            <FinanceKpiCard
               label="Central TCS"
               value={loading ? "…" : formatCommissionMoney(taxReport?.totalCtcs)}
               icon={Percent}
-              tone="amber"
+              tone={FINANCE_KPI_TONES.hotelPayout}
             />
-            <CommissionStatCard
+            <FinanceKpiCard
               label="State TCS"
               value={loading ? "…" : formatCommissionMoney(taxReport?.totalStcs)}
               icon={Percent}
-              tone="rose"
+              tone={FINANCE_KPI_TONES.refund}
             />
           </div>
 
-          <section className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+          <section className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm">
             <SectionHeader title="Booking-wise TCS" />
             {loading ? (
               <LoadingBlock label="Loading TCS lines…" />
             ) : taxEmpty ? (
               <div className="px-4 py-16 text-center text-sm text-slate-500">
-                No hotel TCS for {formatReportingMonthLabel(reportingMonth)} on
+                No hotel TCS for {formatReportingMonthLabel(filters.reportingMonth)} on
                 bookings with earned OTA commission. Try another month.
               </div>
             ) : (
@@ -853,32 +920,32 @@ export default function HotelFinancialReportsPage() {
 
       {activeTab === "tds" ? (
         <>
-          <div className="grid grid-cols-2 gap-2 lg:grid-cols-2">
-            <CommissionStatCard
+          <div className="grid grid-cols-2 gap-1.5 lg:grid-cols-2">
+            <FinanceKpiCard
               label="Total TDS"
               value={loading ? "…" : formatCommissionMoney(taxReport?.totalTds)}
               icon={Wallet}
-              tone="emerald"
+              tone={FINANCE_KPI_TONES.collected}
             />
-            <CommissionStatCard
-              label="TDS Base"
+            <FinanceKpiCard
+              label="TDS base"
               value={
                 loading
                   ? "…"
                   : formatCommissionMoney(taxReport?.totalTdsBaseAmount)
               }
               icon={Scale}
-              tone="indigo"
+              tone={FINANCE_KPI_TONES.ota}
             />
           </div>
 
-          <section className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+          <section className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm">
             <SectionHeader title="Booking-wise TDS" />
             {loading ? (
               <LoadingBlock label="Loading TDS lines…" />
             ) : taxEmpty ? (
               <div className="px-4 py-16 text-center text-sm text-slate-500">
-                No hotel TDS for {formatReportingMonthLabel(reportingMonth)} on
+                No hotel TDS for {formatReportingMonthLabel(filters.reportingMonth)} on
                 bookings with earned OTA commission. Try another month.
               </div>
             ) : (
@@ -937,6 +1004,50 @@ export default function HotelFinancialReportsPage() {
           </section>
         </>
       ) : null}
+
+      <ReportFilterDrawer
+        open={filterOpen}
+        onClose={() => setFilterOpen(false)}
+        onReset={resetFilters}
+        onApply={applyFilters}
+        title="Commission report filters"
+        resetLabel="Reset"
+        applyLabel="Apply"
+      >
+        <FilterField label="Reporting month">
+          <input
+            type="month"
+            className={FILTER_FIELD_CLASS}
+            value={draft.reportingMonth}
+            max={previousYearMonth()}
+            onChange={(event) => {
+              if (!event.target.value) return;
+              setDraft((prev) => ({
+                ...prev,
+                reportingMonth: event.target.value,
+              }));
+            }}
+          />
+        </FilterField>
+        <FilterField label="Invoice status">
+          <select
+            className={FILTER_FIELD_CLASS}
+            value={draft.invoiceStatusFilter}
+            onChange={(event) =>
+              setDraft((prev) => ({
+                ...prev,
+                invoiceStatusFilter: event.target.value as InvoiceStatusFilter,
+              }))
+            }
+          >
+            {INVOICE_STATUS_OPTIONS.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+        </FilterField>
+      </ReportFilterDrawer>
 
       {historyOpen ? (
         <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/40 p-4 sm:items-center">
@@ -1007,13 +1118,7 @@ export default function HotelFinancialReportsPage() {
           </div>
         </div>
       ) : null}
-
-      <Toast
-        message={toast.message}
-        type={toast.type}
-        isVisible={toast.isVisible}
-        onClose={hideToast}
-      />
+      </div>
     </div>
   );
 }

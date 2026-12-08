@@ -10,13 +10,20 @@ import {
 export type InventoryAllocationDatePreset =
   | "TODAY"
   | "YESTERDAY"
+  | "THIS_WEEK"
+  | "LAST_WEEK"
   | "LAST_7_DAYS"
+  | "LAST_14_DAYS"
   | "LAST_15_DAYS"
-  | "LAST_30_DAYS"
-  | "LAST_3_MONTHS"
-  | "LAST_6_MONTHS"
   | "THIS_MONTH"
   | "LAST_MONTH"
+  | "LAST_3_MONTHS"
+  | "LAST_6_MONTHS"
+  | "LAST_30_DAYS"
+  | "LAST_180_DAYS"
+  | "LAST_365_DAYS"
+  | "NEXT_7_DAYS"
+  | "NEXT_30_DAYS"
   | "CUSTOM";
 
 export interface InventoryAllocationInsight {

@@ -52,6 +52,63 @@ export function BookingColumnHeader({
   );
 }
 
+/** Booking list status filter values (API uses uppercase). */
+export const BOOKING_STATUS_FILTER_OPTIONS: {
+  value: string;
+  label: string;
+}[] = [
+  { value: "ALL", label: "All statuses" },
+  { value: "CONFIRMED", label: "Confirmed" },
+  { value: "CANCELLED", label: "Cancelled" },
+  { value: "REFUNDED", label: "Refunded" },
+  { value: "REFUND_INITIATED", label: "Refund initiated" },
+  { value: "REFUND_FAILED", label: "Refund failed" },
+  { value: "COMPLETED", label: "Completed" },
+];
+
+const BOOKING_STATUS_DISPLAY: Record<string, string> = {
+  ALL: "All statuses",
+  CONFIRMED: "Confirmed",
+  CANCELLED: "Cancelled",
+  REFUNDED: "Refunded",
+  REFUND_INITIATED: "Refund initiated",
+  REFUND_FAILED: "Refund failed",
+  COMPLETED: "Completed",
+};
+
+const BOOKING_STATUS_FILTER_VALUES = new Set(
+  BOOKING_STATUS_FILTER_OPTIONS.map((option) => option.value),
+);
+
+export function normalizeBookingStatusFilter(value: string | undefined): string {
+  const upper = (value ?? "").trim().toUpperCase();
+  if (!upper) return "ALL";
+  return BOOKING_STATUS_FILTER_VALUES.has(upper) ? upper : "ALL";
+}
+
+/** Value sent as `bookingStatus` query param (uppercase). */
+export function bookingStatusForApi(uiValue: string | undefined): string {
+  return normalizeBookingStatusFilter(uiValue);
+}
+
+export function isBookingStatusFilterActive(uiValue: string | undefined): boolean {
+  const normalized = normalizeBookingStatusFilter(uiValue);
+  return normalized !== "ALL";
+}
+
+export function formatBookingStatusLabel(
+  status: string | null | undefined,
+): string {
+  if (!status?.trim()) return "—";
+  const key = status.trim().toUpperCase();
+  if (BOOKING_STATUS_DISPLAY[key]) return BOOKING_STATUS_DISPLAY[key];
+  return key
+    .toLowerCase()
+    .split("_")
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+    .join(" ");
+}
+
 export function getStatusConfig(status: string | undefined): {
   className: string;
   dotClass: string;
@@ -61,6 +118,24 @@ export function getStatusConfig(status: string | undefined): {
     return {
       className: "bg-emerald-50 text-emerald-700 border-emerald-200",
       dotClass: "bg-emerald-500",
+    };
+  }
+  if (s === "REFUNDED") {
+    return {
+      className: "bg-sky-50 text-sky-700 border-sky-200",
+      dotClass: "bg-sky-500",
+    };
+  }
+  if (s === "REFUND_INITIATED") {
+    return {
+      className: "bg-violet-50 text-violet-700 border-violet-200",
+      dotClass: "bg-violet-500",
+    };
+  }
+  if (s === "REFUND_FAILED") {
+    return {
+      className: "bg-orange-50 text-orange-700 border-orange-200",
+      dotClass: "bg-orange-500",
     };
   }
   if (s === "RESERVED" || s === "PENDING" || s === "PROCESSING") {

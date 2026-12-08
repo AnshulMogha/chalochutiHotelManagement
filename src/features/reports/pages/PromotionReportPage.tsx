@@ -14,6 +14,7 @@ import {
   ReportAppliedRange,
   ReportFilterButton,
   ReportFilterDrawer,
+  ReportFilterSelect,
   ReportRefreshButton,
 } from "../components/ReportFilterDrawer";
 import {
@@ -920,22 +921,14 @@ export default function PromotionReportPage() {
           <label className="mb-1 block text-xs text-slate-500">
             Time period
           </label>
-          <select
+          <ReportFilterSelect
+            aria-label="Time period"
             value={draft.datePreset}
-            onChange={(e) =>
-              setDraft((prev) => ({
-                ...prev,
-                datePreset: e.target.value as PromotionDatePreset,
-              }))
+            options={DATE_PRESET_OPTIONS}
+            onChange={(datePreset) =>
+              setDraft((prev) => ({ ...prev, datePreset }))
             }
-            className="w-full cursor-pointer rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-indigo-400 focus:outline-none"
-          >
-            {DATE_PRESET_OPTIONS.map((option) => (
-              <option key={option.value} value={option.value}>
-                {option.label}
-              </option>
-            ))}
-          </select>
+          />
 
           {draft.datePreset === "CUSTOM" ? (
             <ReportCustomDateFields

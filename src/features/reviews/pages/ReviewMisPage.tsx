@@ -22,6 +22,7 @@ import { ExportButton } from "@/components/ui/ExportButton";
 import { DataTable, formatListCount } from "@/components/ui";
 import type { GridColDef } from "@mui/x-data-grid";
 import { extractErrorMessage } from "@/features/reports/components/ReportJsonPanel";
+import { HotelLookupFilterField } from "@/features/reports/components/HotelLookupFilterField";
 import {
   ReportAppliedFilters,
   ReportAppliedRange,
@@ -263,23 +264,15 @@ function appliedFiltersEqual(a: AppliedFilters, b: AppliedFilters): boolean {
   );
 }
 
-function shouldApplyTopBarHotelSubject(
-  bookingType: string | undefined,
-): boolean {
-  return !bookingType || bookingType === "HOTEL";
-}
-
 function resolveMisSubjectId(options: {
   isHotelScopedMis: boolean;
   hotelId: string | null;
-  bookingType?: string;
   filterSubjectId?: string;
 }): string | undefined {
-  const { isHotelScopedMis, hotelId, bookingType, filterSubjectId } = options;
+  const { isHotelScopedMis, hotelId, filterSubjectId } = options;
   if (isHotelScopedMis && hotelId) return hotelId;
-  if (bookingType === "HOTEL" && hotelId) return hotelId;
-  if (hotelId && shouldApplyTopBarHotelSubject(bookingType)) return hotelId;
-  return filterSubjectId?.trim() || undefined;
+  const trimmed = filterSubjectId?.trim();
+  return trimmed || undefined;
 }
 
 function buildMisRequestParams(options: {
@@ -305,7 +298,6 @@ function buildMisRequestParams(options: {
     subjectId: resolveMisSubjectId({
       isHotelScopedMis,
       hotelId,
-      bookingType,
       filterSubjectId: filters.subjectId,
     }),
     fromDate: filters.fromDate,
@@ -445,11 +437,7 @@ export default function ReviewMisPage() {
     if (filters.bookingType) count += 1;
     if (filters.status) count += 1;
     if (filters.bookingRef) count += 1;
-    const topBarSubjectApplied =
-      !isHotelScopedMis &&
-      !!hotelId &&
-      shouldApplyTopBarHotelSubject(filters.bookingType);
-    if (filters.subjectId && !topBarSubjectApplied) count += 1;
+    if (filters.subjectId) count += 1;
     if (filters.fromDate || filters.toDate) count += 1;
     return count;
   }, [filters, isHotelScopedMis, hotelId]);
@@ -472,16 +460,15 @@ export default function ReviewMisPage() {
       return;
     }
     if (!hotelId) return;
-    setFilters((prev) => {
-      if (!shouldApplyTopBarHotelSubject(prev.bookingType)) return prev;
-      return prev.subjectId === hotelId ? prev : { ...prev, subjectId: hotelId };
-    });
-    setDraft((prev) => {
-      if (!shouldApplyTopBarHotelSubject(prev.bookingType)) return prev;
-      return prev.subjectId === hotelId ? prev : { ...prev, subjectId: hotelId };
-    });
+    if (filters.bookingType === "PACKAGE") return;
+    setFilters((prev) =>
+      prev.subjectId === hotelId ? prev : { ...prev, subjectId: hotelId },
+    );
+    setDraft((prev) =>
+      prev.subjectId === hotelId ? prev : { ...prev, subjectId: hotelId },
+    );
     setPage((prev) => (prev === 0 ? prev : 0));
-  }, [user, isHotelScopedMis, hotelId]);
+  }, [user, isHotelScopedMis, hotelId, filters.bookingType]);
 
   const loadMis = useCallback(async () => {
     if (isHotelScopedMis && !user) return;
@@ -575,12 +562,13 @@ export default function ReviewMisPage() {
       bookingType,
       status: draft.status || undefined,
       bookingRef: draft.bookingRef.trim() || undefined,
-      subjectId: resolveMisSubjectId({
-        isHotelScopedMis,
-        hotelId,
-        bookingType,
-        filterSubjectId: draft.subjectId,
-      }),
+      subjectId: isHotelScopedMis
+        ? resolveMisSubjectId({
+            isHotelScopedMis,
+            hotelId,
+            filterSubjectId: draft.subjectId,
+          })
+        : draft.subjectId.trim() || undefined,
       subjectLabel: draft.subjectLabel.trim() || undefined,
       fromDate: range.fromDate || undefined,
       toDate: range.toDate || undefined,
@@ -701,14 +689,12 @@ export default function ReviewMisPage() {
   };
 
   const handleBookingTypeChange = (nextBookingType: string) => {
-    const applyTopBarHotel =
-      !!hotelId && shouldApplyTopBarHotelSubject(nextBookingType);
-
     setDraft((prev) => ({
       ...prev,
       bookingType: nextBookingType,
-      subjectId: applyTopBarHotel ? hotelId! : "",
-      subjectLabel: applyTopBarHotel ? prev.subjectLabel : "",
+      ...(nextBookingType === "PACKAGE"
+        ? { subjectId: "", subjectLabel: "" }
+        : {}),
     }));
 
     if (isHotelScopedMis) return;
@@ -716,7 +702,9 @@ export default function ReviewMisPage() {
     setFilters((prev) => ({
       ...prev,
       bookingType: nextBookingType || undefined,
-      subjectId: applyTopBarHotel ? hotelId! : undefined,
+      ...(nextBookingType === "PACKAGE"
+        ? { subjectId: undefined, subjectLabel: undefined }
+        : {}),
     }));
     setPage(0);
   };
@@ -1018,15 +1006,10 @@ export default function ReviewMisPage() {
               filters.bookingRef
                 ? { label: "Booking reference", value: filters.bookingRef }
                 : null,
-              filters.subjectId &&
-              !(
-                !isHotelScopedMis &&
-                hotelId &&
-                filters.subjectId === hotelId &&
-                shouldApplyTopBarHotelSubject(filters.bookingType)
-              )
+              filters.subjectId
                 ? {
-                    label: "Subject",
+                    label:
+                      filters.bookingType === "PACKAGE" ? "Package" : "Hotel",
                     value: filters.subjectLabel || "Selected",
                   }
                 : null,
@@ -1341,24 +1324,28 @@ export default function ReviewMisPage() {
             className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none focus:border-slate-400"
           />
         </ReviewFilterField>
-        {!isHotelScopedMis &&
-        !(hotelId && shouldApplyTopBarHotelSubject(draft.bookingType)) ? (
+        {!isHotelScopedMis && draft.bookingType === "PACKAGE" ? (
           <ReviewSubjectLookupField
-            bookingType={draft.bookingType}
+            bookingType="PACKAGE"
             value={draft.subjectId}
             selectedLabel={draft.subjectLabel}
             onChange={({ subjectId, subjectLabel }) =>
               setDraft((prev) => ({ ...prev, subjectId, subjectLabel }))
             }
           />
-        ) : !isHotelScopedMis &&
-          hotelId &&
-          shouldApplyTopBarHotelSubject(draft.bookingType) ? (
-          <ReviewFilterField label="Hotel">
-            <div className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-700">
-              Using the hotel selected in the top bar
-            </div>
-          </ReviewFilterField>
+        ) : !isHotelScopedMis ? (
+          <HotelLookupFilterField
+            value={draft.subjectId}
+            selectedLabel={draft.subjectLabel}
+            allLabel="All hotels"
+            onChange={({ hotelId: nextHotelId, hotelLabel }) =>
+              setDraft((prev) => ({
+                ...prev,
+                subjectId: nextHotelId,
+                subjectLabel: hotelLabel,
+              }))
+            }
+          />
         ) : null}
         <div>
           <p className="mb-1 text-xs font-medium text-slate-600">

@@ -15,6 +15,7 @@ import {
   ReportAppliedRange,
   ReportFilterButton,
   ReportFilterDrawer,
+  ReportFilterSelect,
   ReportRefreshButton,
 } from "../components/ReportFilterDrawer";
 import {
@@ -492,41 +493,27 @@ export default function PayoutMisPage() {
             Payment date range
           </h3>
           <label className="mb-1 block text-xs text-slate-500">Date axis</label>
-          <select
-            value={draft.dateAxis}
-            onChange={(event) =>
-              setDraft((prev) => ({
-                ...prev,
-                dateAxis: event.target.value as "" | PayoutMisDateAxis,
-              }))
-            }
-            className="mb-3 w-full cursor-pointer rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-indigo-400 focus:outline-none"
-          >
-            {DATE_AXIS_OPTIONS.map((option) => (
-              <option key={option.value || "default"} value={option.value}>
-                {option.label}
-              </option>
-            ))}
-          </select>
+          <div className="mb-3">
+            <ReportFilterSelect
+              aria-label="Date axis"
+              value={draft.dateAxis}
+              options={DATE_AXIS_OPTIONS}
+              onChange={(dateAxis) =>
+                setDraft((prev) => ({ ...prev, dateAxis }))
+              }
+            />
+          </div>
           <label className="mb-1 block text-xs text-slate-500">
             Time period
           </label>
-          <select
+          <ReportFilterSelect
+            aria-label="Time period"
             value={draft.datePreset}
-            onChange={(event) =>
-              setDraft((prev) => ({
-                ...prev,
-                datePreset: event.target.value as PayoutMisDatePreset,
-              }))
+            options={DATE_PRESET_OPTIONS}
+            onChange={(datePreset) =>
+              setDraft((prev) => ({ ...prev, datePreset }))
             }
-            className="w-full cursor-pointer rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-indigo-400 focus:outline-none"
-          >
-            {DATE_PRESET_OPTIONS.map((option) => (
-              <option key={option.value} value={option.value}>
-                {option.label}
-              </option>
-            ))}
-          </select>
+          />
 
           {draft.datePreset === "CUSTOM" ? (
             <ReportCustomDateFields

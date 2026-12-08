@@ -45,7 +45,11 @@ function matchesAgencyId(option: AgencyLookupOption, value: string): boolean {
 type AgencyLookupFilterFieldProps = {
   value: string;
   selectedLabel?: string;
-  onChange: (next: { agencyId: string; agencyLabel: string }) => void;
+  onChange: (next: {
+    agencyId: string;
+    agencyLabel: string;
+    onboardingId?: number;
+  }) => void;
   label?: string;
   allLabel?: string;
   placeholder?: string;
@@ -185,7 +189,7 @@ export function AgencyLookupFilterField({
   const pick = async (agency: AgencyLookupOption | null) => {
     if (!agency) {
       setSelectedLabel("");
-      onChange({ agencyId: "", agencyLabel: "" });
+      onChange({ agencyId: "", agencyLabel: "", onboardingId: undefined });
       setOpen(false);
       setQuery("");
       return;
@@ -193,12 +197,14 @@ export function AgencyLookupFilterField({
 
     let nextId = agency.agencyId;
     let nextLabel = formatAgencyLabel(agency);
+    let onboardingId = agency.onboardingId;
 
     // Resolve bookedByUserId from detail — Hotel MIS agencyId expects user id.
     try {
       const detail = await adminService.getTravelAgentOnboardingById(
         agency.onboardingId,
       );
+      onboardingId = detail.id;
       if (detail.userId) {
         nextId = String(detail.userId);
       }
@@ -212,7 +218,7 @@ export function AgencyLookupFilterField({
     }
 
     setSelectedLabel(nextLabel);
-    onChange({ agencyId: nextId, agencyLabel: nextLabel });
+    onChange({ agencyId: nextId, agencyLabel: nextLabel, onboardingId });
     setOpen(false);
     setQuery("");
   };

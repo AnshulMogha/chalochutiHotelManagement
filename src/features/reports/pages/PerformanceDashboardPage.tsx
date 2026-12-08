@@ -25,6 +25,7 @@ import {
   ReportAppliedRange,
   ReportFilterButton,
   ReportFilterDrawer,
+  ReportFilterSelect,
   ReportRefreshButton,
 } from "../components/ReportFilterDrawer";
 import {
@@ -1203,10 +1204,11 @@ export default function PerformanceDashboardPage() {
         <section>
           <h3 className="mb-2 text-sm font-bold text-slate-900">Duration</h3>
           <label className="mb-1 block text-xs text-slate-500">Time period</label>
-          <select
+          <ReportFilterSelect
+            aria-label="Time period"
             value={draft.datePreset}
-            onChange={(e) => {
-              const nextPreset = e.target.value as PerformanceDatePreset;
+            options={DURATION_OPTIONS}
+            onChange={(nextPreset) => {
               setDraft((prev) => ({
                 ...prev,
                 datePreset: nextPreset,
@@ -1219,14 +1221,7 @@ export default function PerformanceDashboardPage() {
                 setCustomToText(formatReportDate(draft.toDate));
               }
             }}
-            className="w-full cursor-pointer rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-slate-400 focus:outline-none"
-          >
-            {DURATION_OPTIONS.map((option) => (
-              <option key={option.value} value={option.value}>
-                {option.label}
-              </option>
-            ))}
-          </select>
+          />
 
           {draft.datePreset === "CUSTOM" ? (
             <ReportCustomDateFields

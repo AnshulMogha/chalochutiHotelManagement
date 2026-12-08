@@ -50,14 +50,11 @@ import {
 const PAGE_SIZE = 20;
 
 const MIS_PAYOUT_STATUSES = [
+  "QUEUED",
+  "PROCESSING",
   "PAID",
-  "PENDING",
-  "APPROVED",
-  "PAYMENT_QUEUED",
-  "PAYMENT_PROCESSING",
   "FAILED",
   "REVERSED",
-  "REJECTED",
 ] as const;
 
 type MisFilterDraft = {

@@ -562,6 +562,11 @@ export const API_ENDPOINTS = {
         : `/reports/booking-list/${id}/voucher`;
     },
     BOOKING_SUMMARY: "/reports/dashboard/booking-summary",
+    BOOKING_SUMMARY_EXPORT: "/reports/dashboard/booking-summary/export",
+    BOOKING_SUMMARY_EXPORT_JOB: (jobId: string) =>
+      `/reports/dashboard/booking-summary/export/${jobId}`,
+    BOOKING_SUMMARY_EXPORT_DOWNLOAD: (jobId: string) =>
+      `/reports/dashboard/booking-summary/export/${jobId}/download`,
     PROMOTION_SUMMARY: "/reports/dashboard/booking-summary/promotions",
     PROMOTION_SUMMARY_EXPORT:
       "/reports/dashboard/booking-summary/promotions/export",

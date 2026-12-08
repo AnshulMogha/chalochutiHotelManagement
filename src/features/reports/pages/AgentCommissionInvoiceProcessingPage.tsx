@@ -29,18 +29,21 @@ import {
 } from "@/constants/roles";
 import { useAuth } from "@/hooks/useAuth";
 import { AgentCommissionInvoiceDetailDrawer } from "@/features/reports/components/AgentCommissionInvoiceDetailDrawer";
+import { AgencyLookupFilterField } from "@/features/reports/components/AgencyLookupFilterField";
 import {
   ReportAppliedFilters,
+  ReportAppliedRange,
   ReportFilterButton,
   ReportFilterDrawer,
+  ReportFilterSelect,
   ReportRefreshButton,
 } from "@/features/reports/components/ReportFilterDrawer";
+import { formatReportingMonthLabel } from "@/features/reports/components/hotelCommissionReportUi";
 import { extractErrorMessage } from "@/features/reports/components/ReportJsonPanel";
 import {
   formatFinanceCurrency,
   formatReportDate,
   formatStatusLabel,
-  ReportPageHeader,
   SummaryCard,
 } from "@/features/reports/components/reportUiHelpers";
 import { agentCommissionInvoiceService } from "@/features/reports/services/agentCommissionInvoiceService";
@@ -59,6 +62,9 @@ import type {
 import { cn } from "@/lib/utils";
 
 const PAGE_SIZE_OPTIONS = [20, 50, 100];
+
+const FILTER_FIELD_CLASS =
+  "w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 shadow-sm outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-100";
 
 const VALIDATION_OPTIONS: AgentCommissionValidationStatus[] = [
   "PENDING",
@@ -165,22 +171,83 @@ const EMPTY_SUMMARY: AgentCommissionFinanceSummary = {
 };
 
 type InvoiceGridFilters = {
+  reportingMonth: string;
   validationStatus: AgentCommissionValidationStatus | "";
   financeStatus: AgentCommissionFinanceStatus | "";
   gstStatus: AgentCommissionGstReconStatus | "";
   submissionStatus: AgentCommissionSubmissionStatus | "";
   overdueOnly: boolean;
-  agencyName: string;
+  agencyOnboardingId: string;
+  agencyLabel: string;
 };
 
 const DEFAULT_INVOICE_FILTERS: InvoiceGridFilters = {
+  reportingMonth: previousMonth(),
   validationStatus: "",
   financeStatus: "",
   gstStatus: "",
   submissionStatus: "",
   overdueOnly: false,
-  agencyName: "",
+  agencyOnboardingId: "",
+  agencyLabel: "",
 };
+
+function agencyOptionLabel(agency: AgentCommissionAgencyOption): string {
+  const name =
+    agency.agencyName?.trim() ||
+    agency.fullName?.trim() ||
+    `Agency #${agency.agentOnboardingId}`;
+  return agency.email ? `${name} · ${agency.email}` : name;
+}
+
+function resolveAgencyFilterName(
+  agencyOnboardingId: string,
+  options: AgentCommissionAgencyOption[],
+): string | undefined {
+  if (!agencyOnboardingId.trim()) return undefined;
+  const agency = options.find(
+    (row) => String(row.agentOnboardingId) === agencyOnboardingId,
+  );
+  if (!agency) return undefined;
+  return agency.agencyName?.trim() || agency.fullName?.trim() || undefined;
+}
+
+const VALIDATION_SELECT_OPTIONS = [
+  { value: "", label: "All" },
+  ...VALIDATION_OPTIONS.map((opt) => ({
+    value: opt,
+    label: formatStatusLabel(opt),
+  })),
+];
+
+const FINANCE_SELECT_OPTIONS = [
+  { value: "", label: "All" },
+  ...FINANCE_OPTIONS.map((opt) => ({
+    value: opt,
+    label: formatStatusLabel(opt),
+  })),
+];
+
+const GST_SELECT_OPTIONS = [
+  { value: "", label: "All" },
+  ...GST_OPTIONS.map((opt) => ({
+    value: opt,
+    label: formatStatusLabel(opt),
+  })),
+];
+
+const SUBMISSION_SELECT_OPTIONS = [
+  { value: "", label: "All" },
+  ...SUBMISSION_OPTIONS.map((opt) => ({
+    value: opt,
+    label: formatStatusLabel(opt),
+  })),
+];
+
+const OVERDUE_SELECT_OPTIONS = [
+  { value: "", label: "All" },
+  { value: "yes", label: "Overdue only" },
+];
 
 export default function AgentCommissionInvoiceProcessingPage() {
   const { user } = useAuth();
@@ -188,11 +255,11 @@ export default function AgentCommissionInvoiceProcessingPage() {
   const canView = canViewAgentCommissionInvoices(user?.roles);
   const { toast, showToast, hideToast } = useToast();
 
-  const [month, setMonth] = useState(previousMonth);
   const [appliedFilters, setAppliedFilters] =
     useState<InvoiceGridFilters>(DEFAULT_INVOICE_FILTERS);
   const [draftFilters, setDraftFilters] =
     useState<InvoiceGridFilters>(DEFAULT_INVOICE_FILTERS);
+  const reportingMonth = appliedFilters.reportingMonth;
   const [filterOpen, setFilterOpen] = useState(false);
 
   const [rows, setRows] = useState<AgentCommissionInvoiceDashboardRow[]>([]);
@@ -206,8 +273,6 @@ export default function AgentCommissionInvoiceProcessingPage() {
   const [downloadingAllStatements, setDownloadingAllStatements] = useState(false);
   const [summaryLoading, setSummaryLoading] = useState(false);
   const [generating, setGenerating] = useState(false);
-  /** `"ALL"` = batch generate; otherwise a specific onboarding id. */
-  const [selectedAgencyId, setSelectedAgencyId] = useState("ALL");
   const [agencyOptions, setAgencyOptions] = useState<AgentCommissionAgencyOption[]>([]);
   const [agenciesLoading, setAgenciesLoading] = useState(false);
 
@@ -252,7 +317,7 @@ export default function AgentCommissionInvoiceProcessingPage() {
     if (!canView) return;
     setStatementsLoading(true);
     try {
-      const data = await agentCommissionInvoiceService.listStatements(month);
+      const data = await agentCommissionInvoiceService.listStatements(reportingMonth);
       setStatements(data);
     } catch (error) {
       setStatements([]);
@@ -260,13 +325,13 @@ export default function AgentCommissionInvoiceProcessingPage() {
     } finally {
       setStatementsLoading(false);
     }
-  }, [canView, month, showToast]);
+  }, [canView, reportingMonth, showToast]);
 
   const loadSummary = useCallback(async () => {
     if (!canView) return;
     setSummaryLoading(true);
     try {
-      const data = await agentCommissionInvoiceService.getSummary(month);
+      const data = await agentCommissionInvoiceService.getSummary(reportingMonth);
       setSummary(data);
     } catch (error) {
       setSummary(EMPTY_SUMMARY);
@@ -274,20 +339,23 @@ export default function AgentCommissionInvoiceProcessingPage() {
     } finally {
       setSummaryLoading(false);
     }
-  }, [canView, month, showToast]);
+  }, [canView, reportingMonth, showToast]);
 
   const load = useCallback(async () => {
     if (!canView) return;
     setLoading(true);
     try {
       const data = await agentCommissionInvoiceService.getDashboard({
-        reportingYearMonth: month,
+        reportingYearMonth: reportingMonth,
         validationStatus: appliedFilters.validationStatus,
         financeStatus: appliedFilters.financeStatus,
         gstStatus: appliedFilters.gstStatus,
         submissionStatus: appliedFilters.submissionStatus,
         overdueOnly: appliedFilters.overdueOnly,
-        agencyName: appliedFilters.agencyName,
+        agencyName: resolveAgencyFilterName(
+          appliedFilters.agencyOnboardingId,
+          agencyOptions,
+        ),
         page,
         size: pageSize,
       });
@@ -300,21 +368,33 @@ export default function AgentCommissionInvoiceProcessingPage() {
     } finally {
       setLoading(false);
     }
-  }, [appliedFilters, canView, month, page, pageSize, showToast]);
+  }, [agencyOptions, appliedFilters, canView, reportingMonth, page, pageSize, showToast]);
+
+  const filteredStatements = useMemo(() => {
+    if (!appliedFilters.agencyOnboardingId.trim()) return statements;
+    const onboardingId = Number(appliedFilters.agencyOnboardingId);
+    if (!Number.isFinite(onboardingId)) return statements;
+    return statements.filter((row) => row.agentOnboardingId === onboardingId);
+  }, [statements, appliedFilters.agencyOnboardingId]);
 
   const activeFilterCount = useMemo(
     () =>
+      (appliedFilters.reportingMonth !== previousMonth() ? 1 : 0) +
       (appliedFilters.validationStatus ? 1 : 0) +
       (appliedFilters.financeStatus ? 1 : 0) +
       (appliedFilters.gstStatus ? 1 : 0) +
       (appliedFilters.submissionStatus ? 1 : 0) +
       (appliedFilters.overdueOnly ? 1 : 0) +
-      (appliedFilters.agencyName.trim() ? 1 : 0),
+      (appliedFilters.agencyOnboardingId ? 1 : 0),
     [appliedFilters],
   );
 
   const appliedFilterItems = useMemo(
     () => [
+      {
+        label: "Month",
+        value: formatReportingMonthLabel(appliedFilters.reportingMonth),
+      },
       appliedFilters.validationStatus
         ? {
             label: "Validation",
@@ -342,8 +422,11 @@ export default function AgentCommissionInvoiceProcessingPage() {
       appliedFilters.overdueOnly
         ? { label: "Overdue", value: "Yes" }
         : null,
-      appliedFilters.agencyName.trim()
-        ? { label: "Agency", value: appliedFilters.agencyName.trim() }
+      appliedFilters.agencyOnboardingId
+        ? {
+            label: "Agency",
+            value: appliedFilters.agencyLabel || "Selected",
+          }
         : null,
     ],
     [appliedFilters],
@@ -355,9 +438,15 @@ export default function AgentCommissionInvoiceProcessingPage() {
   };
 
   const applyInvoiceFilters = () => {
+    const agency =
+      draftFilters.agencyOnboardingId.trim() &&
+      agencyOptions.find(
+        (row) =>
+          String(row.agentOnboardingId) === draftFilters.agencyOnboardingId,
+      );
     setAppliedFilters({
       ...draftFilters,
-      agencyName: draftFilters.agencyName.trim(),
+      agencyLabel: agency ? agencyOptionLabel(agency) : "",
     });
     setPage(0);
     setFilterOpen(false);
@@ -397,7 +486,8 @@ export default function AgentCommissionInvoiceProcessingPage() {
     setBatchResult(null);
     setBatchPhase("preview");
     try {
-      const preview = await agentCommissionInvoiceService.previewGenerateAll(month);
+      const preview =
+        await agentCommissionInvoiceService.previewGenerateAll(reportingMonth);
       setBatchPreview(preview);
       setBatchModalOpen(true);
     } catch (error) {
@@ -405,14 +495,15 @@ export default function AgentCommissionInvoiceProcessingPage() {
     } finally {
       setGenerating(false);
     }
-  }, [canAct, month, showToast]);
+  }, [canAct, reportingMonth, showToast]);
 
   const handleConfirmBatch = useCallback(async () => {
     if (!canAct) return;
     setBatchPhase("running");
     setGenerating(true);
     try {
-      const result = await agentCommissionInvoiceService.generateAll(month);
+      const result =
+        await agentCommissionInvoiceService.generateAll(reportingMonth);
       setBatchResult(result);
       setBatchPhase("done");
       showToast(
@@ -426,15 +517,16 @@ export default function AgentCommissionInvoiceProcessingPage() {
     } finally {
       setGenerating(false);
     }
-  }, [canAct, month, refreshAll, showToast]);
+  }, [canAct, reportingMonth, refreshAll, showToast]);
 
   const handleGenerate = useCallback(async () => {
     if (!canAct) return;
-    if (selectedAgencyId === "ALL" || selectedAgencyId === "") {
+    const generateAgencyId = appliedFilters.agencyOnboardingId.trim();
+    if (!generateAgencyId) {
       await handleOpenBatchPreview();
       return;
     }
-    const id = Number(selectedAgencyId);
+    const id = Number(generateAgencyId);
     if (!Number.isFinite(id) || id <= 0) {
       showToast("Select an agency from the list", "error");
       return;
@@ -444,7 +536,7 @@ export default function AgentCommissionInvoiceProcessingPage() {
     try {
       await agentCommissionInvoiceService.generateStatement({
         agentOnboardingId: id,
-        reportingYearMonth: month,
+        reportingYearMonth: reportingMonth,
       });
       showToast(
         agency?.agencyName
@@ -452,7 +544,6 @@ export default function AgentCommissionInvoiceProcessingPage() {
           : "Statement generated",
         "success",
       );
-      setSelectedAgencyId("ALL");
       await refreshAll();
     } catch (error) {
       showToast(extractErrorMessage(error), "error");
@@ -463,9 +554,9 @@ export default function AgentCommissionInvoiceProcessingPage() {
     agencyOptions,
     canAct,
     handleOpenBatchPreview,
-    month,
+    reportingMonth,
     refreshAll,
-    selectedAgencyId,
+    appliedFilters.agencyOnboardingId,
     showToast,
   ]);
 
@@ -652,80 +743,78 @@ export default function AgentCommissionInvoiceProcessingPage() {
     );
   }
 
+  const toolbarRefreshing =
+    loading || statementsLoading || summaryLoading;
+
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-4 p-4 md:p-6">
-      <ReportPageHeader
-        title="Agent Commission Invoices"
-        description="Manage monthly agent commission statements, invoice submissions, validation and GST reconciliation."
-        icon={FileText}
-        iconClassName="bg-gradient-to-br from-indigo-500 to-slate-800"
-        borderClassName="border-indigo-100"
-        actions={
-          <div className="flex flex-wrap items-center gap-2">
-            <label className="flex items-center gap-2 text-xs font-semibold text-slate-600">
-              <span className="whitespace-nowrap">Reporting Month</span>
-              <input
-                type="month"
-                value={month}
-                onChange={(e) => {
-                  setMonth(e.target.value);
-                  setPage(0);
-                }}
-                className="h-9 rounded-lg border border-slate-200 bg-white px-2 text-sm font-medium text-slate-800 shadow-sm"
+    <div className="min-h-full bg-slate-50">
+      <Toast
+        message={toast.message}
+        type={toast.type}
+        isVisible={toast.isVisible}
+        onClose={hideToast}
+      />
+      <div className="mx-auto max-w-[1400px] space-y-3 px-3 py-4 sm:px-5">
+        <div className="overflow-hidden rounded-2xl border border-indigo-100 bg-white shadow-sm">
+          <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+            <div className="flex min-w-0 items-center gap-3">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 to-slate-800 text-white shadow-sm">
+                <FileText className="h-5 w-5" />
+              </div>
+              <div className="min-w-0">
+                <h1 className="truncate text-lg font-bold text-slate-900">
+                  Agent Commission Invoices
+                </h1>
+                <p className="mt-0.5 text-xs text-slate-500">
+                  Manage monthly agent commission statements, invoice submissions,
+                  validation and GST reconciliation.
+                </p>
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <ReportAppliedRange
+                detail={formatReportingMonthLabel(reportingMonth)}
               />
-            </label>
-            <ReportRefreshButton
-              onClick={() => void refreshAll()}
-              loading={loading || statementsLoading || summaryLoading}
-            />
-            {canAct ? (
-              <>
-                <label className="flex items-center gap-2 text-xs font-semibold text-slate-600">
-                  <span className="whitespace-nowrap">Agency</span>
-                  <select
-                    value={selectedAgencyId}
-                    onChange={(e) => setSelectedAgencyId(e.target.value)}
-                    disabled={agenciesLoading || generating}
-                    className="h-9 min-w-[200px] max-w-[280px] rounded-lg border border-slate-200 bg-white px-2 text-sm font-medium text-slate-800 shadow-sm disabled:opacity-60"
-                  >
-                    <option value="ALL">
-                      {agenciesLoading ? "Loading agencies…" : "All agencies"}
-                    </option>
-                    {agencyOptions.map((agency) => (
-                      <option
-                        key={agency.agentOnboardingId}
-                        value={agency.agentOnboardingId}
-                      >
-                        {agency.agencyName ||
-                          agency.fullName ||
-                          `Agency #${agency.agentOnboardingId}`}
-                        {agency.email ? ` · ${agency.email}` : ""}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+              <ReportFilterButton
+                onClick={openFilterDrawer}
+                activeCount={activeFilterCount}
+                open={filterOpen}
+                label="Filters"
+              />
+              <ReportRefreshButton
+                onClick={() => void refreshAll()}
+                loading={toolbarRefreshing}
+              />
+              {canAct ? (
                 <button
                   type="button"
                   onClick={() => void handleGenerate()}
                   disabled={generating || agenciesLoading}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-2 text-sm font-semibold text-white shadow-sm hover:bg-indigo-500 disabled:opacity-50"
+                  title={
+                    appliedFilters.agencyOnboardingId
+                      ? "Generate statement for the agency selected in Filters"
+                      : "Generate statements for all agencies"
+                  }
+                  className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-indigo-600 px-3 text-sm font-semibold text-white shadow-sm hover:bg-indigo-500 disabled:opacity-50"
                 >
                   {generating ? (
                     <Loader2 className="h-4 w-4 animate-spin" />
                   ) : (
                     <PlayCircle className="h-4 w-4" />
                   )}
-                  {selectedAgencyId === "ALL" || selectedAgencyId === ""
-                    ? "Generate statements"
-                    : "Generate statement"}
+                  {appliedFilters.agencyOnboardingId
+                    ? "Generate statement"
+                    : "Generate statements"}
                 </button>
-              </>
-            ) : null}
+              ) : null}
+            </div>
           </div>
-        }
-      />
+          <div className="border-t border-slate-100 px-4 py-2.5">
+            <ReportAppliedFilters items={appliedFilterItems} />
+          </div>
+        </div>
 
-      <div className="grid grid-cols-2 gap-2 md:grid-cols-3 xl:grid-cols-6">
+        <div className="grid grid-cols-2 gap-2 md:grid-cols-3 xl:grid-cols-6">
         <SummaryCard
           label="Total Agencies"
           value={summaryLoading ? "…" : summary.totalAgencies.toLocaleString("en-IN")}
@@ -839,12 +928,21 @@ export default function AgentCommissionInvoiceProcessingPage() {
           <div className="rounded-lg border border-dashed border-slate-200 bg-slate-50 px-3 py-8 text-center">
             <Building2 className="mx-auto h-8 w-8 text-slate-300" />
             <p className="mt-2 text-sm font-medium text-slate-700">
-              No statements for {month}
+              No statements for {formatReportingMonthLabel(reportingMonth)}
             </p>
             <p className="mt-1 text-xs text-slate-500">
               {canAct
                 ? "Use Generate at the top — All agencies or a specific agency."
                 : "No statements have been generated for this month yet."}
+            </p>
+          </div>
+        ) : filteredStatements.length === 0 ? (
+          <div className="rounded-lg border border-dashed border-slate-200 bg-slate-50 px-3 py-8 text-center">
+            <p className="text-sm font-medium text-slate-700">
+              No generated statements match the selected agency.
+            </p>
+            <p className="mt-1 text-xs text-slate-500">
+              Choose another agency in Filters or reset to All agencies.
             </p>
           </div>
         ) : (
@@ -866,7 +964,7 @@ export default function AgentCommissionInvoiceProcessingPage() {
                 </tr>
               </thead>
               <tbody>
-                {statements.map((row) => (
+                {filteredStatements.map((row) => (
                   <tr key={row.id} className="border-t border-slate-100 text-slate-700">
                     <td className="px-3 py-2.5 font-medium text-slate-900">
                       {row.agencyName || "—"}
@@ -969,29 +1067,13 @@ export default function AgentCommissionInvoiceProcessingPage() {
             <span className="font-medium text-slate-600">
               {formatListCount(totalElements, "invoice")}
             </span>
-            <span className="text-slate-400"> · {month}</span>
+            <span className="text-slate-400">
+              {" "}
+              · {formatReportingMonthLabel(reportingMonth)}
+            </span>
           </>
         }
-        headerActions={
-          <div className="flex items-center gap-2">
-            <ReportFilterButton
-              onClick={openFilterDrawer}
-              activeCount={activeFilterCount}
-              open={filterOpen}
-            />
-            <ReportRefreshButton
-              onClick={() => void load()}
-              loading={loading}
-            />
-          </div>
-        }
-        afterHeader={
-          activeFilterCount > 0 ? (
-            <div className="border-b border-slate-100 px-1 pb-2">
-              <ReportAppliedFilters items={appliedFilterItems} />
-            </div>
-          ) : null
-        }
+        headerActions={null}
         rows={rows}
         columns={columns}
         getRowId={(row) =>
@@ -1016,139 +1098,142 @@ export default function AgentCommissionInvoiceProcessingPage() {
         onClose={() => setFilterOpen(false)}
         onReset={resetInvoiceFilters}
         onApply={applyInvoiceFilters}
-        title="Filter uploaded invoices"
+        title="Filters"
+        resetLabel="Reset"
+        applyLabel="Apply"
       >
         <section>
-          <h3 className="mb-2 text-sm font-bold text-slate-900">Status filters</h3>
+          <h3 className="mb-2 text-sm font-bold text-slate-900">Reporting period</h3>
+          <label className="block text-sm">
+            <span className="mb-1 block text-xs font-medium text-slate-600">
+              Reporting month
+            </span>
+            <input
+              type="month"
+              className={FILTER_FIELD_CLASS}
+              value={draftFilters.reportingMonth}
+              onChange={(event) => {
+                if (!event.target.value) return;
+                setDraftFilters((prev) => ({
+                  ...prev,
+                  reportingMonth: event.target.value,
+                }));
+              }}
+            />
+          </label>
+        </section>
+
+        <section className="border-t border-slate-100 pt-5">
+          <h3 className="mb-2 text-sm font-bold text-slate-900">
+            Uploaded invoice filters
+          </h3>
           <div className="space-y-3">
-            <label className="block">
-              <span className="mb-1 block text-xs text-slate-500">
-                Validation Status
+            <label className="block text-sm">
+              <span className="mb-1 block text-xs font-medium text-slate-600">
+                Validation status
               </span>
-              <select
+              <ReportFilterSelect
+                aria-label="Validation status"
                 value={draftFilters.validationStatus}
-                onChange={(e) =>
+                options={VALIDATION_SELECT_OPTIONS}
+                onChange={(validationStatus) =>
                   setDraftFilters((prev) => ({
                     ...prev,
-                    validationStatus: e.target
-                      .value as AgentCommissionValidationStatus | "",
+                    validationStatus:
+                      validationStatus as AgentCommissionValidationStatus | "",
                   }))
                 }
-                className="w-full cursor-pointer rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-indigo-400 focus:outline-none"
-              >
-                <option value="">All</option>
-                {VALIDATION_OPTIONS.map((opt) => (
-                  <option key={opt} value={opt}>
-                    {formatStatusLabel(opt)}
-                  </option>
-                ))}
-              </select>
+              />
             </label>
-            <label className="block">
-              <span className="mb-1 block text-xs text-slate-500">
-                Finance Status
+            <label className="block text-sm">
+              <span className="mb-1 block text-xs font-medium text-slate-600">
+                Finance status
               </span>
-              <select
+              <ReportFilterSelect
+                aria-label="Finance status"
                 value={draftFilters.financeStatus}
-                onChange={(e) =>
+                options={FINANCE_SELECT_OPTIONS}
+                onChange={(financeStatus) =>
                   setDraftFilters((prev) => ({
                     ...prev,
-                    financeStatus: e.target
-                      .value as AgentCommissionFinanceStatus | "",
+                    financeStatus:
+                      financeStatus as AgentCommissionFinanceStatus | "",
                   }))
                 }
-                className="w-full cursor-pointer rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-indigo-400 focus:outline-none"
-              >
-                <option value="">All</option>
-                {FINANCE_OPTIONS.map((opt) => (
-                  <option key={opt} value={opt}>
-                    {formatStatusLabel(opt)}
-                  </option>
-                ))}
-              </select>
+              />
             </label>
-            <label className="block">
-              <span className="mb-1 block text-xs text-slate-500">
-                GST Reconciliation Status
+            <label className="block text-sm">
+              <span className="mb-1 block text-xs font-medium text-slate-600">
+                GST reconciliation
               </span>
-              <select
+              <ReportFilterSelect
+                aria-label="GST reconciliation status"
                 value={draftFilters.gstStatus}
-                onChange={(e) =>
+                options={GST_SELECT_OPTIONS}
+                onChange={(gstStatus) =>
                   setDraftFilters((prev) => ({
                     ...prev,
-                    gstStatus: e.target.value as AgentCommissionGstReconStatus | "",
+                    gstStatus: gstStatus as AgentCommissionGstReconStatus | "",
                   }))
                 }
-                className="w-full cursor-pointer rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-indigo-400 focus:outline-none"
-                title="Tracks StayCore GST reconciliation — separate from GSTR filing"
-              >
-                <option value="">All</option>
-                {GST_OPTIONS.map((opt) => (
-                  <option key={opt} value={opt}>
-                    {formatStatusLabel(opt)}
-                  </option>
-                ))}
-              </select>
+              />
             </label>
-            <label className="block">
-              <span className="mb-1 block text-xs text-slate-500">
-                Agent Submission Status
+            <label className="block text-sm">
+              <span className="mb-1 block text-xs font-medium text-slate-600">
+                Agent submission
               </span>
-              <select
+              <ReportFilterSelect
+                aria-label="Agent submission status"
                 value={draftFilters.submissionStatus}
-                onChange={(e) =>
+                options={SUBMISSION_SELECT_OPTIONS}
+                onChange={(submissionStatus) =>
                   setDraftFilters((prev) => ({
                     ...prev,
-                    submissionStatus: e.target
-                      .value as AgentCommissionSubmissionStatus | "",
+                    submissionStatus:
+                      submissionStatus as AgentCommissionSubmissionStatus | "",
                   }))
                 }
-                className="w-full cursor-pointer rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-indigo-400 focus:outline-none"
-              >
-                <option value="">All</option>
-                {SUBMISSION_OPTIONS.map((opt) => (
-                  <option key={opt} value={opt}>
-                    {formatStatusLabel(opt)}
-                  </option>
-                ))}
-              </select>
+              />
             </label>
-            <label className="block">
-              <span className="mb-1 block text-xs text-slate-500">Overdue</span>
-              <select
+            <label className="block text-sm">
+              <span className="mb-1 block text-xs font-medium text-slate-600">
+                Overdue
+              </span>
+              <ReportFilterSelect
+                aria-label="Overdue filter"
                 value={draftFilters.overdueOnly ? "yes" : ""}
-                onChange={(e) =>
+                options={OVERDUE_SELECT_OPTIONS}
+                onChange={(value) =>
                   setDraftFilters((prev) => ({
                     ...prev,
-                    overdueOnly: e.target.value === "yes",
+                    overdueOnly: value === "yes",
                   }))
                 }
-                className="w-full cursor-pointer rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-indigo-400 focus:outline-none"
-              >
-                <option value="">All</option>
-                <option value="yes">Overdue only</option>
-              </select>
+              />
             </label>
           </div>
         </section>
 
         <section className="border-t border-slate-100 pt-5">
-          <h3 className="mb-2 text-sm font-bold text-slate-900">Agency search</h3>
-          <label className="block">
-            <span className="mb-1 block text-xs text-slate-500">Agency name</span>
-            <input
-              type="search"
-              value={draftFilters.agencyName}
-              onChange={(e) =>
-                setDraftFilters((prev) => ({
-                  ...prev,
-                  agencyName: e.target.value,
-                }))
-              }
-              placeholder="Search agency name"
-              className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-indigo-400 focus:outline-none"
-            />
-          </label>
+          <h3 className="mb-2 text-sm font-bold text-slate-900">Agency</h3>
+          <AgencyLookupFilterField
+            value={draftFilters.agencyOnboardingId}
+            selectedLabel={draftFilters.agencyLabel}
+            allLabel="All agencies"
+            placeholder="Search agencies…"
+            onChange={({ agencyLabel, onboardingId }) =>
+              setDraftFilters((prev) => ({
+                ...prev,
+                agencyOnboardingId:
+                  onboardingId != null ? String(onboardingId) : "",
+                agencyLabel,
+              }))
+            }
+          />
+          <p className="mt-1 text-[11px] text-slate-400">
+            Filters generated statements and uploaded invoices. When generating,
+            pick one agency here or leave All agencies for batch generate.
+          </p>
         </section>
       </ReportFilterDrawer>
 
@@ -1169,7 +1254,8 @@ export default function AgentCommissionInvoiceProcessingPage() {
                 Generate Statements for All Agencies
               </h3>
               <p className="mt-1 text-sm text-slate-500">
-                Reporting month {month}. Idempotent — approved / issued invoices are never
+                Reporting month {formatReportingMonthLabel(reportingMonth)}.
+                Idempotent — approved / issued invoices are never
                 overwritten.
               </p>
             </div>
@@ -1292,7 +1378,7 @@ export default function AgentCommissionInvoiceProcessingPage() {
         </div>
       ) : null}
 
-      <Toast {...toast} onClose={hideToast} />
+      </div>
     </div>
   );
 }

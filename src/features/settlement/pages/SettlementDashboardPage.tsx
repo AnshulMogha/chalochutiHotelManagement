@@ -29,6 +29,7 @@ import { ExportButton } from "@/components/ui/ExportButton";
 import { ReportSectionTabs } from "@/components/ui/reportToolbar";
 import { DataTable, formatListCount } from "@/components/ui";
 import type { GridColDef } from "@mui/x-data-grid";
+import { AgencyLookupFilterField } from "@/features/reports/components/AgencyLookupFilterField";
 import { HotelLookupFilterField } from "@/features/reports/components/HotelLookupFilterField";
 import { PackageLookupFilterField } from "@/features/reports/components/PackageLookupFilterField";
 import {
@@ -36,6 +37,7 @@ import {
   ReportAppliedRange,
   ReportFilterButton,
   ReportFilterDrawer,
+  ReportFilterSelect,
 } from "@/features/reports/components/ReportFilterDrawer";
 import { ROUTES } from "@/constants";
 import { cn } from "@/lib/utils";
@@ -87,15 +89,14 @@ type SharedFilter = {
 };
 
 type BookingFilter = SharedFilter & {
-  supplierId: string;
   settlementStatus: string;
   customerPaymentStatus: string;
   supplierPaymentStatus: string;
   bookingStatus: string;
   paymentStatus: string;
   channel: string;
-  businessType: string;
   agencyId: string;
+  agencyLabel: string;
   search: string;
   sortBy: SettlementBookingSort;
   sortDirection: "ASC" | "DESC";
@@ -114,15 +115,14 @@ const DEFAULT_SHARED: SharedFilter = {
 
 const DEFAULT_BOOKING: BookingFilter = {
   ...DEFAULT_SHARED,
-  supplierId: "",
   settlementStatus: "",
   customerPaymentStatus: "",
   supplierPaymentStatus: "",
   bookingStatus: "",
   paymentStatus: "",
   channel: "",
-  businessType: "",
   agencyId: "",
+  agencyLabel: "",
   search: "",
   sortBy: "bookingDate",
   sortDirection: "DESC",
@@ -145,6 +145,28 @@ const DATE_PRESETS: { value: SettlementDatePreset; label: string }[] = [
   ["LAST_365_DAYS", "Last 365 days"],
   ["CUSTOM", "Custom"],
 ].map(([value, label]) => ({ value: value as SettlementDatePreset, label }));
+
+const SETTLEMENT_PRODUCT_OPTIONS: {
+  value: SettlementProduct;
+  label: string;
+}[] = [
+  { value: "ALL", label: "All products" },
+  { value: "HOTEL", label: "Hotel" },
+  { value: "PACKAGE", label: "Package" },
+];
+
+const BOOKING_CHANNEL_OPTIONS = [
+  { value: "", label: "All types" },
+  { value: "B2B", label: "B2B" },
+  { value: "B2C", label: "B2C" },
+];
+
+const BOOKING_PAYMENT_STATUS_OPTIONS = [
+  { value: "", label: "All statuses" },
+  { value: "PAID", label: "Paid" },
+  { value: "PARTIALLY_PAID", label: "Partially paid" },
+  { value: "PENDING", label: "Pending" },
+];
 
 const SETTLEMENT_STATUSES = [
   "FULLY_SETTLED",
@@ -285,6 +307,19 @@ function sharedParams(filter: SharedFilter): SettlementDashboardParams {
   };
 }
 
+function channelAsBusinessType(channel: string): "B2B" | "B2C" | undefined {
+  const value = channel.trim().toUpperCase();
+  if (value === "B2B" || value === "B2C") return value;
+  return undefined;
+}
+
+function channelFilterLabel(channel: string): string {
+  const value = channel.trim().toUpperCase();
+  if (value === "B2B") return "B2B";
+  if (value === "B2C") return "B2C";
+  return "All types";
+}
+
 function bookingParams(
   filter: BookingFilter,
   page: number,
@@ -297,14 +332,12 @@ function bookingParams(
     hotelId: common.hotelId,
     packageId: common.packageId,
     productType: filter.product,
-    supplierId: filter.supplierId || undefined,
     settlementStatus: filter.settlementStatus || undefined,
     customerPaymentStatus: filter.customerPaymentStatus || undefined,
     supplierPaymentStatus: filter.supplierPaymentStatus || undefined,
     bookingStatus: filter.bookingStatus.trim() || undefined,
     paymentStatus: filter.paymentStatus || undefined,
-    channel: filter.channel.trim() || undefined,
-    businessType: filter.businessType || undefined,
+    businessType: channelAsBusinessType(filter.channel),
     agencyId: filter.agencyId.trim() || undefined,
     search: filter.search.trim() || undefined,
     page,
@@ -371,13 +404,12 @@ function appendSettlementFilterParams(
   if (filter.paymentStatus.trim()) {
     params.set("paymentStatus", filter.paymentStatus.trim());
   }
-  const businessType = filter.businessType.trim().toUpperCase();
-  if (businessType === "B2B" || businessType === "B2C") {
-    params.set("bookingSource", businessType);
+  const channelType = channelAsBusinessType(filter.channel);
+  if (channelType) {
+    params.set("bookingSource", channelType);
   }
   if (filter.agencyId.trim()) params.set("agencyId", filter.agencyId.trim());
   if (filter.search.trim()) params.set("search", filter.search.trim());
-  if (filter.channel.trim()) params.set("channel", filter.channel.trim());
   if (filter.settlementStatus.trim()) {
     params.set("settlementStatus", filter.settlementStatus.trim());
   }
@@ -386,9 +418,6 @@ function appendSettlementFilterParams(
   }
   if (filter.supplierPaymentStatus.trim()) {
     params.set("supplierPaymentStatus", filter.supplierPaymentStatus.trim());
-  }
-  if (filter.supplierId.trim()) {
-    params.set("supplierId", filter.supplierId.trim());
   }
 }
 
@@ -723,22 +752,12 @@ function SharedFilterFields({
   return (
     <>
       <SettlementFilterField label="Date period">
-        <select
-          className={fieldClass}
+        <ReportFilterSelect
+          aria-label="Date period"
           value={draft.datePreset}
-          onChange={(event) =>
-            setDraft({
-              ...draft,
-              datePreset: event.target.value as SettlementDatePreset,
-            })
-          }
-        >
-          {DATE_PRESETS.map((option) => (
-            <option key={option.value} value={option.value}>
-              {option.label}
-            </option>
-          ))}
-        </select>
+          options={DATE_PRESETS}
+          onChange={(datePreset) => setDraft({ ...draft, datePreset })}
+        />
       </SettlementFilterField>
       {draft.datePreset === "CUSTOM" ? (
         <div className="grid grid-cols-2 gap-2">
@@ -765,20 +784,12 @@ function SharedFilterFields({
         </div>
       ) : null}
       <SettlementFilterField label="Product">
-        <select
-          className={fieldClass}
+        <ReportFilterSelect
+          aria-label="Product"
           value={draft.product}
-          onChange={(event) =>
-            setDraft({
-              ...draft,
-              product: event.target.value as SettlementProduct,
-            })
-          }
-        >
-          <option value="ALL">All products</option>
-          <option value="HOTEL">Hotel</option>
-          <option value="PACKAGE">Package</option>
-        </select>
+          options={SETTLEMENT_PRODUCT_OPTIONS}
+          onChange={(product) => setDraft({ ...draft, product })}
+        />
       </SettlementFilterField>
       <HotelLookupFilterField
         value={draft.hotelId}
@@ -868,14 +879,12 @@ export default function SettlementDashboardPage() {
     return (
       activeSharedCount(bookingFilter) +
       [
-        bookingFilter.supplierId,
         bookingFilter.settlementStatus,
         bookingFilter.customerPaymentStatus,
         bookingFilter.supplierPaymentStatus,
         bookingFilter.bookingStatus,
         bookingFilter.paymentStatus,
         bookingFilter.channel,
-        bookingFilter.businessType,
         bookingFilter.agencyId,
         bookingFilter.search,
       ].filter(Boolean).length +
@@ -924,10 +933,9 @@ export default function SettlementDashboardPage() {
         label: "Payment status",
         value: chosen(bookingFilter.paymentStatus),
       },
-      { label: "Channel", value: chosen(bookingFilter.channel) },
       {
-        label: "Business type",
-        value: chosen(bookingFilter.businessType, "All types"),
+        label: "Channel",
+        value: channelFilterLabel(bookingFilter.channel),
       },
       bookingFilter.hotelId
         ? {
@@ -941,11 +949,11 @@ export default function SettlementDashboardPage() {
             value: bookingFilter.packageLabel || "Selected package",
           }
         : null,
-      bookingFilter.supplierId.trim()
-        ? { label: "Supplier", value: bookingFilter.supplierId.trim() }
-        : null,
       bookingFilter.agencyId.trim()
-        ? { label: "Agency", value: bookingFilter.agencyId.trim() }
+        ? {
+            label: "Agency",
+            value: bookingFilter.agencyLabel || bookingFilter.agencyId.trim(),
+          }
         : null,
       bookingFilter.search.trim()
         ? { label: "Search", value: bookingFilter.search.trim() }
@@ -1267,16 +1275,6 @@ function BookingFilterFields({
           />
         </div>
       </SettlementFilterField>
-      <SettlementFilterField label="Supplier">
-        <input
-          className={fieldClass}
-          value={draft.supplierId}
-          onChange={(event) =>
-            setDraft({ ...draft, supplierId: event.target.value })
-          }
-          placeholder="Hotel UUID or transport vendor ID"
-        />
-      </SettlementFilterField>
       <SettlementFilterField label="Settlement status">
         <SelectAny
           value={draft.settlementStatus}
@@ -1313,52 +1311,28 @@ function BookingFilterFields({
         />
       </SettlementFilterField>
       <SettlementFilterField label="Payment status">
-        <select
-          className={fieldClass}
+        <ReportFilterSelect
+          aria-label="Payment status"
           value={draft.paymentStatus}
-          onChange={(event) =>
-            setDraft({ ...draft, paymentStatus: event.target.value })
-          }
-        >
-          <option value="">All statuses</option>
-          <option value="PAID">Paid</option>
-          <option value="PARTIALLY_PAID">Partially paid</option>
-          <option value="PENDING">Pending</option>
-        </select>
+          options={BOOKING_PAYMENT_STATUS_OPTIONS}
+          onChange={(paymentStatus) => setDraft({ ...draft, paymentStatus })}
+        />
       </SettlementFilterField>
       <SettlementFilterField label="Channel">
-        <input
-          className={fieldClass}
+        <ReportFilterSelect
+          aria-label="Channel"
           value={draft.channel}
-          onChange={(event) =>
-            setDraft({ ...draft, channel: event.target.value })
-          }
-          placeholder="Hotel channel or B2B/B2C"
+          options={BOOKING_CHANNEL_OPTIONS}
+          onChange={(channel) => setDraft({ ...draft, channel })}
         />
       </SettlementFilterField>
-      <SettlementFilterField label="Business type">
-        <select
-          className={fieldClass}
-          value={draft.businessType}
-          onChange={(event) =>
-            setDraft({ ...draft, businessType: event.target.value })
-          }
-        >
-          <option value="">All types</option>
-          <option value="B2B">B2B</option>
-          <option value="B2C">B2C</option>
-        </select>
-      </SettlementFilterField>
-      <SettlementFilterField label="Agency ID">
-        <input
-          className={fieldClass}
-          value={draft.agencyId}
-          onChange={(event) =>
-            setDraft({ ...draft, agencyId: event.target.value })
-          }
-          placeholder="Exact bookedByUserId"
-        />
-      </SettlementFilterField>
+      <AgencyLookupFilterField
+        value={draft.agencyId}
+        selectedLabel={draft.agencyLabel}
+        onChange={({ agencyId, agencyLabel }) =>
+          setDraft({ ...draft, agencyId, agencyLabel })
+        }
+      />
     </>
   );
 }
@@ -1372,19 +1346,20 @@ function SelectAny({
   onChange: (value: string) => void;
   options: string[];
 }) {
+  const selectOptions = [
+    { value: "", label: "All statuses" },
+    ...options.map((option) => ({
+      value: option,
+      label: formatStatusLabel(option),
+    })),
+  ];
   return (
-    <select
-      className={fieldClass}
+    <ReportFilterSelect
+      aria-label="Status"
       value={value}
-      onChange={(event) => onChange(event.target.value)}
-    >
-      <option value="">All statuses</option>
-      {options.map((option) => (
-        <option key={option} value={option}>
-          {formatStatusLabel(option)}
-        </option>
-      ))}
-    </select>
+      options={selectOptions}
+      onChange={onChange}
+    />
   );
 }
 

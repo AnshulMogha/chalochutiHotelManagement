@@ -54,24 +54,18 @@ import {
   Radio,
 } from "lucide-react";
 import { VoucherViewModal } from "../components/VoucherViewModal";
-import { getStatusConfig } from "../components/bookingTableUi";
-
-const TEXT_FILTER_DEBOUNCE_MS = 400;
+import {
+  BOOKING_STATUS_FILTER_OPTIONS,
+  bookingStatusForApi,
+  formatBookingStatusLabel,
+  getStatusConfig,
+  isBookingStatusFilterActive,
+  normalizeBookingStatusFilter,
+} from "../components/bookingTableUi";
 
 const BOOKING_ORDER_OPTIONS: { value: BookingListOrderBy; label: string }[] = [
   { value: "bookingDate", label: "Booking date" },
   { value: "checkIn", label: "Check-in date" },
-];
-
-const BOOKING_STATUS_OPTIONS: { value: string; label: string }[] = [
-  { value: "", label: "Any status" },
-  { value: "CONFIRMED", label: "Confirmed" },
-  { value: "PENDING", label: "Pending" },
-  { value: "CHECKED_IN", label: "Checked in" },
-  { value: "CHECKED_OUT", label: "Checked out" },
-  { value: "COMPLETED", label: "Completed" },
-  { value: "CANCELLED", label: "Cancelled" },
-  { value: "NO_SHOW", label: "No show" },
 ];
 
 const BOOKING_MODE_OPTIONS: { value: BookingListBookingMode; label: string }[] =
@@ -302,6 +296,91 @@ function inferAxisFromDrill(params: URLSearchParams): BookingDateAxis {
   return "NONE";
 }
 
+type BookingListAppliedFilters = {
+  guestName: string;
+  bookingId: string;
+  dateAxis: BookingDateAxis;
+  datePreset: BookingDatePreset;
+  customFrom: string;
+  customTo: string;
+  bookingStatus: string;
+  bookingMode: BookingListBookingMode;
+  bookedBy: BookingListBookedBy;
+  agencyId: string;
+  orderBy: BookingListOrderBy;
+  sortDir: BookingListSortDir;
+};
+
+function defaultAppliedFilters(): BookingListAppliedFilters {
+  return {
+    guestName: "",
+    bookingId: "",
+    dateAxis: "NONE",
+    datePreset: "THIS_MONTH",
+    customFrom: "",
+    customTo: "",
+    bookingStatus: "ALL",
+    bookingMode: "",
+    bookedBy: "",
+    agencyId: "",
+    orderBy: "bookingDate",
+    sortDir: "desc",
+  };
+}
+
+function readDateParamsFromSearch(params: URLSearchParams): {
+  from: string;
+  to: string;
+} {
+  const read = (key: string) => params.get(key)?.trim() || "";
+  const from =
+    read("fromDate") ||
+    read("bookingDate") ||
+    read("checkInDate") ||
+    read("checkOutDate") ||
+    read("today") ||
+    read("checkOutFrom") ||
+    "";
+  const to =
+    read("toDate") ||
+    read("checkOutTo") ||
+    read("fromDate") ||
+    read("bookingDate") ||
+    read("checkInDate") ||
+    read("checkOutDate") ||
+    read("today") ||
+    "";
+  return { from, to };
+}
+
+function appliedFiltersFromSearchParams(
+  params: URLSearchParams,
+): BookingListAppliedFilters {
+  const read = (key: string) => params.get(key)?.trim() || "";
+  const axis = inferAxisFromDrill(params);
+  const { from, to } = readDateParamsFromSearch(params);
+  const bookingModeRaw = read("bookingMode").toUpperCase();
+  const bookedByRaw = read("bookedBy").toUpperCase();
+  return {
+    ...defaultAppliedFilters(),
+    bookingId: read("bookingId"),
+    bookingStatus: normalizeBookingStatusFilter(read("bookingStatus")),
+    dateAxis: axis,
+    datePreset: axis === "NONE" ? "THIS_MONTH" : "CUSTOM",
+    customFrom: from,
+    customTo: to,
+    bookingMode:
+      bookingModeRaw === "HOTEL" || bookingModeRaw === "PACKAGE"
+        ? bookingModeRaw
+        : "",
+    bookedBy:
+      bookedByRaw === "AGENT" || bookedByRaw === "CUSTOMER"
+        ? bookedByRaw
+        : "",
+    agencyId: read("agencyId"),
+  };
+}
+
 function formatDate(value: string | undefined): string {
   if (!value) return "—";
   try {
@@ -402,13 +481,12 @@ export default function BookingListPage() {
   const [listData, setListData] = useState<BookingListResponse | null>(null);
   const [loading, setLoading] = useState(false);
 
-  const [guestName, setGuestName] = useState("");
-  const [debouncedGuestName, setDebouncedGuestName] = useState("");
-  const [bookingId, setBookingId] = useState(bookingIdFromUrl);
-  const [debouncedBookingId, setDebouncedBookingId] =
-    useState(bookingIdFromUrl);
-  const [orderBy, setOrderBy] = useState<BookingListOrderBy>("bookingDate");
-  const [sortDir, setSortDir] = useState<BookingListSortDir>("desc");
+  const [appliedFilters, setAppliedFilters] = useState(() =>
+    appliedFiltersFromSearchParams(searchParams),
+  );
+  const [filterDraft, setFilterDraft] = useState(() =>
+    appliedFiltersFromSearchParams(searchParams),
+  );
   const [paginationModel, setPaginationModel] = useState({
     page: 0,
     pageSize: 10,
@@ -420,57 +498,13 @@ export default function BookingListPage() {
     null,
   );
 
-  // Date/status filters double as drill-down targets from Booking Summary,
-  // so they seed from the URL and stay editable afterwards.
-  const readParam = (key: string) => searchParams.get(key)?.trim() || "";
-  const [dateAxis, setDateAxis] = useState<BookingDateAxis>(() =>
-    inferAxisFromDrill(searchParams),
-  );
-  const [datePreset, setDatePreset] = useState<BookingDatePreset>(() => {
-    const axis = inferAxisFromDrill(searchParams);
-    if (axis === "NONE") return "TODAY";
-    return "CUSTOM";
-  });
-  const [customFrom, setCustomFrom] = useState(() => {
-    return (
-      readParam("fromDate") ||
-      readParam("bookingDate") ||
-      readParam("checkInDate") ||
-      readParam("checkOutDate") ||
-      readParam("today") ||
-      readParam("checkOutFrom") ||
-      ""
-    );
-  });
-  const [customTo, setCustomTo] = useState(() => {
-    return (
-      readParam("toDate") ||
-      readParam("checkOutTo") ||
-      readParam("fromDate") ||
-      readParam("bookingDate") ||
-      readParam("checkInDate") ||
-      readParam("checkOutDate") ||
-      readParam("today") ||
-      ""
-    );
-  });
-  const [bookingStatus, setBookingStatus] = useState(() =>
-    readParam("bookingStatus"),
-  );
-  const [bookingMode, setBookingMode] = useState<BookingListBookingMode>(() => {
-    const raw = readParam("bookingMode").toUpperCase();
-    return raw === "HOTEL" || raw === "PACKAGE" ? raw : "";
-  });
-  const [bookedBy, setBookedBy] = useState<BookingListBookedBy>(() => {
-    const raw = readParam("bookedBy").toUpperCase();
-    return raw === "AGENT" || raw === "CUSTOMER" ? raw : "";
-  });
-  const [agencyId, setAgencyId] = useState(() => readParam("agencyId"));
   const [travelAgents, setTravelAgents] = useState<
     TravelAgentOnboardingListItem[]
   >([]);
   const [travelAgentsLoading, setTravelAgentsLoading] = useState(false);
-  const [drillView, setDrillView] = useState(() => readParam("view"));
+  const [drillView, setDrillView] = useState(
+    () => searchParams.get("view")?.trim() || "",
+  );
   const [bookingFilterOpen, setBookingFilterOpen] = useState(false);
   const [draftHotelIds, setDraftHotelIds] = useState<string[]>([]);
   const fromDateInputRef = useRef<HTMLInputElement>(null);
@@ -483,6 +517,21 @@ export default function BookingListPage() {
     ? (DRILL_VIEW_LABELS[drillView] ?? drillView)
     : "";
 
+  const {
+    guestName,
+    bookingId,
+    dateAxis,
+    datePreset,
+    customFrom,
+    customTo,
+    bookingStatus,
+    bookingMode,
+    bookedBy,
+    agencyId,
+    orderBy,
+    sortDir,
+  } = appliedFilters;
+
   const resolvedDates = useMemo(() => {
     if (dateAxis === "NONE" || !customFrom || !customTo) return null;
     const from = customFrom <= customTo ? customFrom : customTo;
@@ -490,31 +539,45 @@ export default function BookingListPage() {
     return { from, to };
   }, [dateAxis, customFrom, customTo]);
 
-  const applyPresetRange = (preset: BookingDatePreset) => {
-    const range = resolvePresetRange(preset, customFrom, customTo);
+  const applyDraftPresetRange = (preset: BookingDatePreset) => {
+    const range = resolvePresetRange(
+      preset,
+      filterDraft.customFrom,
+      filterDraft.customTo,
+    );
     if (!range) return;
-    setCustomFrom(range.from);
-    setCustomTo(range.to);
-    setDatePreset(preset);
-    setPaginationModel((prev) => ({ ...prev, page: 0 }));
+    setFilterDraft((prev) => ({
+      ...prev,
+      customFrom: range.from,
+      customTo: range.to,
+      datePreset: preset,
+    }));
   };
 
-  const handleFromDateChange = (value: string) => {
-    setCustomFrom(value);
-    setDatePreset("CUSTOM");
-    if (customTo && value > customTo) {
-      setCustomTo(value);
-    }
-    setPaginationModel((prev) => ({ ...prev, page: 0 }));
+  const handleDraftFromDateChange = (value: string) => {
+    setFilterDraft((prev) => {
+      let nextTo = prev.customTo;
+      if (nextTo && value > nextTo) nextTo = value;
+      return {
+        ...prev,
+        customFrom: value,
+        customTo: nextTo,
+        datePreset: "CUSTOM",
+      };
+    });
   };
 
-  const handleToDateChange = (value: string) => {
-    setCustomTo(value);
-    setDatePreset("CUSTOM");
-    if (customFrom && value < customFrom) {
-      setCustomFrom(value);
-    }
-    setPaginationModel((prev) => ({ ...prev, page: 0 }));
+  const handleDraftToDateChange = (value: string) => {
+    setFilterDraft((prev) => {
+      let nextFrom = prev.customFrom;
+      if (nextFrom && value < nextFrom) nextFrom = value;
+      return {
+        ...prev,
+        customTo: value,
+        customFrom: nextFrom,
+        datePreset: "CUSTOM",
+      };
+    });
   };
 
   const dateFilterParams = useMemo(() => {
@@ -537,32 +600,25 @@ export default function BookingListPage() {
   // Seed Booking ID search from deep links (e.g. settlement preview).
   useEffect(() => {
     if (!bookingIdFromUrl) return;
-    setBookingId(bookingIdFromUrl);
-    setDebouncedBookingId(bookingIdFromUrl);
-    setDateAxis("NONE");
+    const next = {
+      ...defaultAppliedFilters(),
+      bookingId: bookingIdFromUrl,
+    };
+    setAppliedFilters(next);
+    setFilterDraft(next);
     setPaginationModel((prev) => ({ ...prev, page: 0 }));
   }, [bookingIdFromUrl]);
-
-  // Debounce text filters for server request
-  useEffect(() => {
-    const t = setTimeout(() => {
-      setDebouncedGuestName(guestName);
-      setDebouncedBookingId(bookingId);
-      setPaginationModel((prev) => ({ ...prev, page: 0 }));
-    }, TEXT_FILTER_DEBOUNCE_MS);
-    return () => clearTimeout(t);
-  }, [guestName, bookingId]);
 
   const listExportParams = useMemo((): BookingListExportParams | null => {
     if (!seesAllBookings && !selectedHotelId) return null;
     return {
       propertyIds: selectedHotelIds.length ? selectedHotelIds : undefined,
-      guestName: debouncedGuestName.trim() || undefined,
-      bookingId: debouncedBookingId.trim() || undefined,
+      guestName: guestName.trim() || undefined,
+      bookingId: bookingId.trim() || undefined,
       dateFilter: dateFilterParams.dateFilter,
       fromDate: dateFilterParams.fromDate,
       toDate: dateFilterParams.toDate,
-      bookingStatus: bookingStatus.trim() || undefined,
+      bookingStatus: bookingStatusForApi(bookingStatus),
       bookingMode: bookingMode || undefined,
       bookedBy: bookedBy || undefined,
       agencyId:
@@ -576,8 +632,8 @@ export default function BookingListPage() {
   }, [
     selectedHotelId,
     selectedHotelIds,
-    debouncedGuestName,
-    debouncedBookingId,
+    guestName,
+    bookingId,
     dateFilterParams.dateFilter,
     dateFilterParams.fromDate,
     dateFilterParams.toDate,
@@ -632,30 +688,18 @@ export default function BookingListPage() {
     if (!DRILL_PARAM_KEYS.some((key) => searchParams.has(key))) return;
     const read = (key: string) => searchParams.get(key)?.trim() || "";
     const nextAxis = inferAxisFromDrill(searchParams);
-    const nextFrom =
-      read("fromDate") ||
-      read("bookingDate") ||
-      read("checkInDate") ||
-      read("checkOutDate") ||
-      read("today") ||
-      read("checkOutFrom") ||
-      "";
-    const nextTo =
-      read("toDate") ||
-      read("checkOutTo") ||
-      read("fromDate") ||
-      read("bookingDate") ||
-      read("checkInDate") ||
-      read("checkOutDate") ||
-      read("today") ||
-      "";
-
+    const { from: nextFrom, to: nextTo } = readDateParamsFromSearch(searchParams);
+    const nextFilters: BookingListAppliedFilters = {
+      ...appliedFiltersFromSearchParams(searchParams),
+      bookingStatus: normalizeBookingStatusFilter(read("bookingStatus")),
+      dateAxis: nextAxis,
+      datePreset: nextAxis === "NONE" ? "THIS_MONTH" : "CUSTOM",
+      customFrom: nextFrom,
+      customTo: nextTo,
+    };
     setDrillView(read("view"));
-    setBookingStatus(read("bookingStatus"));
-    setDateAxis(nextAxis);
-    setDatePreset(nextAxis === "NONE" ? "TODAY" : "CUSTOM");
-    setCustomFrom(nextFrom);
-    setCustomTo(nextTo);
+    setAppliedFilters(nextFilters);
+    setFilterDraft(nextFilters);
     setPaginationModel((prev) => ({ ...prev, page: 0 }));
 
     const hotelId = searchParams.get("hotelId")?.trim() || "";
@@ -690,7 +734,7 @@ export default function BookingListPage() {
     guestName.trim() !== "" ||
     bookingId.trim() !== "" ||
     hasDateFilter ||
-    bookingStatus.trim() !== "" ||
+    isBookingStatusFilterActive(bookingStatus) ||
     bookingMode !== "" ||
     bookedBy !== "" ||
     (canFilterByTravelAgent && agencyId.trim() !== "") ||
@@ -703,7 +747,7 @@ export default function BookingListPage() {
     (guestName.trim() ? 1 : 0) +
     (bookingId.trim() ? 1 : 0) +
     (hasDateFilter ? 1 : 0) +
-    (bookingStatus.trim() ? 1 : 0) +
+    (isBookingStatusFilterActive(bookingStatus) ? 1 : 0) +
     (bookingMode ? 1 : 0) +
     (bookedBy ? 1 : 0) +
     (canFilterByTravelAgent && agencyId.trim() ? 1 : 0) +
@@ -717,8 +761,9 @@ export default function BookingListPage() {
     DATE_AXIS_OPTIONS.find((option) => option.value === dateAxis)?.label ??
     "Any date";
   const bookingStatusLabel =
-    BOOKING_STATUS_OPTIONS.find((option) => option.value === bookingStatus)
-      ?.label ?? "Any status";
+    BOOKING_STATUS_FILTER_OPTIONS.find(
+      (option) => option.value === normalizeBookingStatusFilter(bookingStatus),
+    )?.label ?? "All statuses";
   const bookingModeLabel =
     BOOKING_MODE_OPTIONS.find((option) => option.value === bookingMode)
       ?.label ?? "Hotel & Package";
@@ -747,7 +792,9 @@ export default function BookingListPage() {
     },
     {
       label: "Status",
-      value: bookingStatus.trim() ? bookingStatusLabel : "All",
+      value: isBookingStatusFilterActive(bookingStatus)
+        ? bookingStatusLabel
+        : "All statuses",
     },
     seesAllBookings
       ? {
@@ -789,21 +836,10 @@ export default function BookingListPage() {
   );
 
   const clearFilters = () => {
-    setGuestName("");
-    setDebouncedGuestName("");
-    setBookingId("");
-    setDebouncedBookingId("");
-    setDateAxis("NONE");
-    setDatePreset("THIS_MONTH");
-    setCustomFrom("");
-    setCustomTo("");
-    setBookingStatus("");
-    setBookingMode("");
-    setBookedBy("");
-    setAgencyId("");
+    const cleared = defaultAppliedFilters();
+    setAppliedFilters(cleared);
+    setFilterDraft(cleared);
     setDrillView("");
-    setOrderBy("bookingDate");
-    setSortDir("desc");
     setPaginationModel((prev) => ({ ...prev, page: 0 }));
     if (seesAllBookings && selectedHotelIds.length) {
       setSearchParams(
@@ -831,11 +867,13 @@ export default function BookingListPage() {
   };
 
   const openBookingFilters = () => {
+    setFilterDraft(appliedFilters);
     setDraftHotelIds(selectedHotelIds);
     setBookingFilterOpen(true);
   };
 
-  const applyHotelFilter = () => {
+  const applyBookingFilters = () => {
+    setAppliedFilters(filterDraft);
     setPaginationModel((prev) => ({ ...prev, page: 0 }));
     setSearchParams(
       (prev) => {
@@ -859,12 +897,12 @@ export default function BookingListPage() {
     try {
       const data = await bookingService.getBookingList({
         propertyIds: selectedHotelIds.length ? selectedHotelIds : undefined,
-        guestName: debouncedGuestName.trim() || undefined,
-        bookingId: debouncedBookingId.trim() || undefined,
+        guestName: guestName.trim() || undefined,
+        bookingId: bookingId.trim() || undefined,
         dateFilter: dateFilterParams.dateFilter,
         fromDate: dateFilterParams.fromDate,
         toDate: dateFilterParams.toDate,
-        bookingStatus: bookingStatus.trim() || undefined,
+        bookingStatus: bookingStatusForApi(bookingStatus),
         bookingMode: bookingMode || undefined,
         bookedBy: bookedBy || undefined,
         agencyId:
@@ -889,7 +927,10 @@ export default function BookingListPage() {
 
   useEffect(() => {
     if (!canFilterByTravelAgent && agencyId) {
-      setAgencyId("");
+      const clearAgency = (prev: BookingListAppliedFilters) =>
+        prev.agencyId ? { ...prev, agencyId: "" } : prev;
+      setAppliedFilters(clearAgency);
+      setFilterDraft(clearAgency);
     }
   }, [canFilterByTravelAgent, agencyId]);
 
@@ -934,8 +975,8 @@ export default function BookingListPage() {
     seesAllBookings,
     selectedHotelId,
     selectedHotelIds,
-    debouncedGuestName,
-    debouncedBookingId,
+    guestName,
+    bookingId,
     dateFilterParams.dateFilter,
     dateFilterParams.fromDate,
     dateFilterParams.toDate,
@@ -1214,7 +1255,7 @@ export default function BookingListPage() {
             <span
               className={`h-1.5 w-1.5 shrink-0 rounded-full ${statusStyle.dotClass}`}
             />
-            {params.row.status}
+            {formatBookingStatusLabel(params.row.status)}
           </span>
         );
       },
@@ -1311,15 +1352,6 @@ export default function BookingListPage() {
                   open={bookingFilterOpen}
                   label="Filters"
                 />
-                {hasActiveFilters ? (
-                  <button
-                    type="button"
-                    onClick={clearFilters}
-                    className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-full border border-slate-200 bg-white px-3 text-xs font-medium text-slate-600 hover:bg-slate-50"
-                  >
-                    Clear
-                  </button>
-                ) : null}
                 <ExportButton
                   iconOnly
                   disabled={exporting || loading || !listExportParams}
@@ -1436,7 +1468,7 @@ export default function BookingListPage() {
           setDraftHotelIds([]);
           clearFilters();
         }}
-        onApply={applyHotelFilter}
+        onApply={applyBookingFilters}
         title="Booking Filters"
       >
         {seesAllBookings ? (
@@ -1454,8 +1486,13 @@ export default function BookingListPage() {
           </span>
           <input
             type="text"
-            value={guestName}
-            onChange={(event) => setGuestName(event.target.value)}
+            value={filterDraft.guestName}
+            onChange={(event) =>
+              setFilterDraft((prev) => ({
+                ...prev,
+                guestName: event.target.value,
+              }))
+            }
             placeholder="Search by guest name"
             className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-violet-300 focus:outline-none focus:ring-2 focus:ring-violet-100"
           />
@@ -1467,8 +1504,13 @@ export default function BookingListPage() {
           </span>
           <input
             type="text"
-            value={bookingId}
-            onChange={(event) => setBookingId(event.target.value)}
+            value={filterDraft.bookingId}
+            onChange={(event) =>
+              setFilterDraft((prev) => ({
+                ...prev,
+                bookingId: event.target.value,
+              }))
+            }
             placeholder="Search by booking ID"
             className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-violet-300 focus:outline-none focus:ring-2 focus:ring-violet-100"
           />
@@ -1479,16 +1521,30 @@ export default function BookingListPage() {
           <label className="block">
             <span className="mb-1 block text-xs text-slate-500">Date field</span>
             <select
-              value={dateAxis}
+              value={filterDraft.dateAxis}
               onChange={(event) => {
                 const nextAxis = event.target.value as BookingDateAxis;
-                setDateAxis(nextAxis);
-                setPaginationModel((prev) => ({ ...prev, page: 0 }));
-                if (nextAxis !== "NONE" && (!customFrom || !customTo)) {
-                  applyPresetRange(
-                    datePreset === "CUSTOM" ? "THIS_MONTH" : datePreset,
-                  );
-                }
+                setFilterDraft((prev) => {
+                  const next = { ...prev, dateAxis: nextAxis };
+                  if (
+                    nextAxis !== "NONE" &&
+                    (!prev.customFrom || !prev.customTo)
+                  ) {
+                    const preset =
+                      prev.datePreset === "CUSTOM" ? "THIS_MONTH" : prev.datePreset;
+                    const range = resolvePresetRange(
+                      preset,
+                      prev.customFrom,
+                      prev.customTo,
+                    );
+                    if (range) {
+                      next.customFrom = range.from;
+                      next.customTo = range.to;
+                      next.datePreset = preset;
+                    }
+                  }
+                  return next;
+                });
               }}
               className="w-full cursor-pointer rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-violet-300 focus:outline-none"
             >
@@ -1500,16 +1556,16 @@ export default function BookingListPage() {
             </select>
           </label>
 
-          {dateAxis !== "NONE" ? (
+          {filterDraft.dateAxis !== "NONE" ? (
             <>
               <label className="block">
                 <span className="mb-1 block text-xs text-slate-500">
                   Quick range
                 </span>
                 <select
-                  value={datePreset}
+                  value={filterDraft.datePreset}
                   onChange={(event) =>
-                    applyPresetRange(event.target.value as BookingDatePreset)
+                    applyDraftPresetRange(event.target.value as BookingDatePreset)
                   }
                   className="w-full cursor-pointer rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-violet-300 focus:outline-none"
                 >
@@ -1523,15 +1579,15 @@ export default function BookingListPage() {
               <div className="grid grid-cols-2 gap-2">
                 <CalendarDateField
                   label="From"
-                  value={customFrom}
-                  onChange={handleFromDateChange}
+                  value={filterDraft.customFrom}
+                  onChange={handleDraftFromDateChange}
                   inputRef={fromDateInputRef}
                 />
                 <CalendarDateField
                   label="To"
-                  value={customTo}
-                  min={customFrom || undefined}
-                  onChange={handleToDateChange}
+                  value={filterDraft.customTo}
+                  min={filterDraft.customFrom || undefined}
+                  onChange={handleDraftToDateChange}
                   inputRef={toDateInputRef}
                 />
               </div>
@@ -1544,16 +1600,18 @@ export default function BookingListPage() {
             Booking status
           </span>
           <select
-            value={bookingStatus}
-            onChange={(event) => {
-              setBookingStatus(event.target.value);
-              setPaginationModel((prev) => ({ ...prev, page: 0 }));
-            }}
+            value={normalizeBookingStatusFilter(filterDraft.bookingStatus)}
+            onChange={(event) =>
+              setFilterDraft((prev) => ({
+                ...prev,
+                bookingStatus: normalizeBookingStatusFilter(event.target.value),
+              }))
+            }
             className="w-full cursor-pointer rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-violet-300 focus:outline-none"
           >
-            {BOOKING_STATUS_OPTIONS.map((option) => (
+            {BOOKING_STATUS_FILTER_OPTIONS.map((option) => (
               <option key={option.value} value={option.value}>
-                {option.label || "All statuses"}
+                {option.label}
               </option>
             ))}
           </select>
@@ -1564,11 +1622,13 @@ export default function BookingListPage() {
             Booked via
           </span>
           <select
-            value={bookingMode}
-            onChange={(event) => {
-              setBookingMode(event.target.value as BookingListBookingMode);
-              setPaginationModel((prev) => ({ ...prev, page: 0 }));
-            }}
+            value={filterDraft.bookingMode}
+            onChange={(event) =>
+              setFilterDraft((prev) => ({
+                ...prev,
+                bookingMode: event.target.value as BookingListBookingMode,
+              }))
+            }
             className="w-full cursor-pointer rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-violet-300 focus:outline-none"
           >
             {BOOKING_MODE_OPTIONS.map((option) => (
@@ -1584,14 +1644,14 @@ export default function BookingListPage() {
             Booked by
           </span>
           <select
-            value={bookedBy}
+            value={filterDraft.bookedBy}
             onChange={(event) => {
               const next = event.target.value as BookingListBookedBy;
-              setBookedBy(next);
-              if (next === "CUSTOMER") {
-                setAgencyId("");
-              }
-              setPaginationModel((prev) => ({ ...prev, page: 0 }));
+              setFilterDraft((prev) => ({
+                ...prev,
+                bookedBy: next,
+                agencyId: next === "CUSTOMER" ? "" : prev.agencyId,
+              }));
             }}
             className="w-full cursor-pointer rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-violet-300 focus:outline-none"
           >
@@ -1609,13 +1669,14 @@ export default function BookingListPage() {
               Travel agent
             </span>
             <select
-              value={agencyId}
+              value={filterDraft.agencyId}
               onChange={(event) => {
-                setAgencyId(event.target.value);
-                if (event.target.value) {
-                  setBookedBy("AGENT");
-                }
-                setPaginationModel((prev) => ({ ...prev, page: 0 }));
+                const nextAgencyId = event.target.value;
+                setFilterDraft((prev) => ({
+                  ...prev,
+                  agencyId: nextAgencyId,
+                  bookedBy: nextAgencyId ? "AGENT" : prev.bookedBy,
+                }));
               }}
               disabled={travelAgentsLoading}
               className="w-full cursor-pointer rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-violet-300 focus:outline-none disabled:opacity-60"
@@ -1642,11 +1703,13 @@ export default function BookingListPage() {
               Sort by
             </span>
             <select
-              value={orderBy}
-              onChange={(event) => {
-                setOrderBy(event.target.value as BookingListOrderBy);
-                setPaginationModel((prev) => ({ ...prev, page: 0 }));
-              }}
+              value={filterDraft.orderBy}
+              onChange={(event) =>
+                setFilterDraft((prev) => ({
+                  ...prev,
+                  orderBy: event.target.value as BookingListOrderBy,
+                }))
+              }
               className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-violet-300 focus:outline-none"
             >
               {BOOKING_ORDER_OPTIONS.map((option) => (
@@ -1661,11 +1724,13 @@ export default function BookingListPage() {
               Direction
             </span>
             <select
-              value={sortDir}
-              onChange={(event) => {
-                setSortDir(event.target.value as BookingListSortDir);
-                setPaginationModel((prev) => ({ ...prev, page: 0 }));
-              }}
+              value={filterDraft.sortDir}
+              onChange={(event) =>
+                setFilterDraft((prev) => ({
+                  ...prev,
+                  sortDir: event.target.value as BookingListSortDir,
+                }))
+              }
               className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-violet-300 focus:outline-none"
             >
               <option value="desc">Newest first</option>

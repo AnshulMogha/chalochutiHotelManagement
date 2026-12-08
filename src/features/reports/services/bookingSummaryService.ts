@@ -1,6 +1,11 @@
 import { apiClient } from "@/services/api/client";
 import type { ApiSuccessResponse } from "@/services/api/types";
 import { API_ENDPOINTS } from "@/constants";
+import {
+  runReportExportJob,
+  type ExportJobStatus,
+  type ReportExportFormat,
+} from "./reportExportService";
 
 export type BookingSummaryDatePreset =
   | "TODAY"
@@ -204,6 +209,47 @@ function appendCsvParam(
   search.set(key, values.map(String).join(","));
 }
 
+function buildBookingSummarySearchParams(
+  params: BookingSummaryParams,
+  options?: { includePagination?: boolean },
+): URLSearchParams {
+  const {
+    page = 0,
+    size = 20,
+    sort = "netBookings",
+    sortDir = "desc",
+    datePreset = "LAST_30_DAYS",
+    fromDate,
+    toDate,
+    propertyIds,
+    cityIds,
+    stateIds,
+    search,
+  } = params;
+
+  const searchParams = new URLSearchParams();
+  const includePagination = options?.includePagination ?? true;
+  if (includePagination) {
+    searchParams.set("page", String(page));
+    searchParams.set("size", String(size));
+  }
+  searchParams.set("sort", sort);
+  searchParams.set("sortDir", sortDir);
+  searchParams.set("datePreset", datePreset);
+
+  if (datePreset === "CUSTOM") {
+    if (fromDate) searchParams.set("fromDate", fromDate);
+    if (toDate) searchParams.set("toDate", toDate);
+  }
+  appendCsvParam(searchParams, "propertyIds", propertyIds);
+  appendCsvParam(searchParams, "cityIds", cityIds);
+  appendCsvParam(searchParams, "stateIds", stateIds);
+  if (search?.trim()) {
+    searchParams.set("search", search.trim());
+  }
+  return searchParams;
+}
+
 export const bookingSummaryService = {
   getBookingSummary: async (
     params: BookingSummaryParams = {},
@@ -216,29 +262,9 @@ export const bookingSummaryService = {
       datePreset = "LAST_30_DAYS",
       fromDate,
       toDate,
-      propertyIds,
-      cityIds,
-      stateIds,
-      search,
     } = params;
 
-    const searchParams = new URLSearchParams();
-    searchParams.set("page", String(page));
-    searchParams.set("size", String(size));
-    searchParams.set("sort", sort);
-    searchParams.set("sortDir", sortDir);
-    searchParams.set("datePreset", datePreset);
-
-    if (datePreset === "CUSTOM") {
-      if (fromDate) searchParams.set("fromDate", fromDate);
-      if (toDate) searchParams.set("toDate", toDate);
-    }
-    appendCsvParam(searchParams, "propertyIds", propertyIds);
-    appendCsvParam(searchParams, "cityIds", cityIds);
-    appendCsvParam(searchParams, "stateIds", stateIds);
-    if (search?.trim()) {
-      searchParams.set("search", search.trim());
-    }
+    const searchParams = buildBookingSummarySearchParams(params);
 
     const response = await apiClient.get<
       ApiSuccessResponse<RawBookingSummaryResponse>
@@ -279,5 +305,24 @@ export const bookingSummaryService = {
         toDate: toDate ?? "",
       },
     };
+  },
+
+  exportReport: async (
+    params: Omit<BookingSummaryParams, "page" | "size">,
+    format: ReportExportFormat = "EXCEL",
+    onStatus?: (status: ExportJobStatus) => void,
+  ): Promise<void> => {
+    const search = buildBookingSummarySearchParams(params, {
+      includePagination: false,
+    });
+    search.set("format", format);
+    await runReportExportJob({
+      startUrl: `${API_ENDPOINTS.REPORTS.BOOKING_SUMMARY_EXPORT}?${search.toString()}`,
+      statusUrl: API_ENDPOINTS.REPORTS.BOOKING_SUMMARY_EXPORT_JOB,
+      downloadUrl: API_ENDPOINTS.REPORTS.BOOKING_SUMMARY_EXPORT_DOWNLOAD,
+      defaultFileName: "booking-summary",
+      format,
+      onStatus,
+    });
   },
 };

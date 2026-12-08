@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router";
 import { Toast, useToast } from "@/components/ui/Toast";
 import { ExportButton } from "@/components/ui/ExportButton";
@@ -20,10 +20,10 @@ import {
   ReportAppliedRange,
   ReportFilterActions,
   ReportFilterButton,
+  ReportFilterSelect,
   ReportRefreshButton,
 } from "../components/ReportFilterDrawer";
-import { inventoryService } from "@/features/inventory/services/inventoryService";
-import { rateService } from "@/features/inventory/services/rateService";
+import { fetchReportRoomAndRatePlanFilterOptions } from "../utils/reportRoomRatePlanFilterOptions";
 import { useAuth } from "@/hooks/useAuth";
 import { canUseCrossHotelReportFilter } from "@/constants/roles";
 import { HotelLookupMultiSelectField } from "../components/HotelLookupFilterField";
@@ -191,15 +191,24 @@ const DATE_PRESET_OPTIONS: {
 }[] = [
   { value: "TODAY", label: "Today" },
   { value: "YESTERDAY", label: "Yesterday" },
+  { value: "THIS_WEEK", label: "This week" },
+  { value: "LAST_WEEK", label: "Last week" },
   { value: "LAST_7_DAYS", label: "Last 7 days" },
+  { value: "LAST_14_DAYS", label: "Last 14 days" },
   { value: "LAST_15_DAYS", label: "Last 15 days" },
-  { value: "LAST_30_DAYS", label: "Last 30 days" },
   { value: "THIS_MONTH", label: "This month" },
   { value: "LAST_MONTH", label: "Last month" },
   { value: "LAST_3_MONTHS", label: "Last 3 months" },
   { value: "LAST_6_MONTHS", label: "Last 6 months" },
+  { value: "LAST_30_DAYS", label: "Last 30 days" },
+  { value: "LAST_180_DAYS", label: "Last 180 days" },
+  { value: "LAST_365_DAYS", label: "Last 365 days" },
+  { value: "NEXT_7_DAYS", label: "Next 7 days" },
+  { value: "NEXT_30_DAYS", label: "Next 30 days" },
   { value: "CUSTOM", label: "Custom" },
 ];
+
+const CUSTOM_RANGE_MAX_DAYS = 365;
 
 function MetricCard({
   label,
@@ -301,6 +310,31 @@ export default function InventoryAllocationReportPage() {
     (roomTypeIds.length ? 1 : 0) +
     (ratePlanIds.length ? 1 : 0);
 
+  const reportParams = useMemo(
+    () => ({
+      propertyIds: canFilterHotels
+        ? propertyIds
+        : hotelId
+          ? [hotelId]
+          : [],
+      datePreset,
+      fromDate: datePreset === "CUSTOM" ? fromDate : undefined,
+      toDate: datePreset === "CUSTOM" ? toDate : undefined,
+      roomTypeIds,
+      ratePlanIds,
+    }),
+    [
+      canFilterHotels,
+      hotelId,
+      propertyIds,
+      datePreset,
+      fromDate,
+      toDate,
+      roomTypeIds,
+      ratePlanIds,
+    ],
+  );
+
   useEffect(() => {
     if ((!canFilterHotels && !hotelId) || customRangeInvalid) return;
     let cancelled = false;
@@ -308,16 +342,7 @@ export default function InventoryAllocationReportPage() {
     setError(null);
     void inventoryAllocationReportService
       .getReport({
-        propertyIds: canFilterHotels
-          ? propertyIds
-          : hotelId
-            ? [hotelId]
-            : [],
-        datePreset,
-        fromDate: datePreset === "CUSTOM" ? fromDate : undefined,
-        toDate: datePreset === "CUSTOM" ? toDate : undefined,
-        roomTypeIds,
-        ratePlanIds,
+        ...reportParams,
         page,
         size: pageSize,
       })
@@ -343,12 +368,7 @@ export default function InventoryAllocationReportPage() {
   }, [
     hotelId,
     canFilterHotels,
-    propertyIds,
-    datePreset,
-    fromDate,
-    toDate,
-    roomTypeIds,
-    ratePlanIds,
+    reportParams,
     page,
     pageSize,
     customRangeInvalid,
@@ -371,41 +391,27 @@ export default function InventoryAllocationReportPage() {
     }
     let cancelled = false;
     const today = new Date().toISOString().slice(0, 10);
-    (async () => {
-      const [rooms, plans] = await Promise.all([
-        inventoryService.getCalendar(optionHotelId, today, today).catch(() => []),
-        rateService.getHotelRatePlans(optionHotelId).catch(() => []),
-      ]);
+    const calendarFrom = report?.dateRange.fromDate || today;
+    const calendarTo = report?.dateRange.toDate || calendarFrom;
+    void fetchReportRoomAndRatePlanFilterOptions(
+      optionHotelId,
+      calendarFrom,
+      calendarTo,
+    ).then((options) => {
       if (cancelled) return;
-      setRoomOptions(
-        mergeIdOptions(
-          [],
-          rooms.map((room) => ({ id: room.roomId, name: room.roomName })),
-        ),
-      );
-      const nameCounts = new Map<string, number>();
-      for (const plan of plans) {
-        const name = plan.ratePlanName || "Rate plan";
-        nameCounts.set(name, (nameCounts.get(name) ?? 0) + 1);
-      }
-      setRatePlanOptions(
-        mergeIdOptions(
-          [],
-          plans.map((plan) => ({
-            id: plan.ratePlanId,
-            name:
-              (nameCounts.get(plan.ratePlanName || "Rate plan") ?? 0) > 1 &&
-              plan.roomName
-                ? `${plan.ratePlanName} · ${plan.roomName}`
-                : plan.ratePlanName || `Rate plan ${plan.ratePlanId}`,
-          })),
-        ),
-      );
-    })();
+      setRoomOptions(options.roomOptions);
+      setRatePlanOptions(options.ratePlanOptions);
+    });
     return () => {
       cancelled = true;
     };
-  }, [hotelId, canFilterHotels, propertyIds]);
+  }, [
+    hotelId,
+    canFilterHotels,
+    propertyIds,
+    report?.dateRange.fromDate,
+    report?.dateRange.toDate,
+  ]);
 
   useEffect(() => {
     if (!report?.inventory.length) return;
@@ -453,6 +459,15 @@ export default function InventoryAllocationReportPage() {
         showToast(parsed.message, "error");
         return;
       }
+      const spanDays = Math.round(
+        (new Date(`${parsed.toDate}T00:00:00`).getTime() -
+          new Date(`${parsed.fromDate}T00:00:00`).getTime()) /
+          86_400_000,
+      );
+      if (spanDays > CUSTOM_RANGE_MAX_DAYS) {
+        showToast("Custom range cannot be longer than 365 days", "error");
+        return;
+      }
       nextDraft = {
         ...draft,
         fromDate: parsed.fromDate,
@@ -489,18 +504,7 @@ export default function InventoryAllocationReportPage() {
     setExportStatus("QUEUED");
     try {
       await inventoryAllocationReportService.exportReport({
-        params: {
-          propertyIds: canFilterHotels
-            ? propertyIds
-            : hotelId
-              ? [hotelId]
-              : [],
-          datePreset,
-          fromDate: datePreset === "CUSTOM" ? fromDate : undefined,
-          toDate: datePreset === "CUSTOM" ? toDate : undefined,
-          roomTypeIds,
-          ratePlanIds,
-        },
+        params: reportParams,
         format,
         defaultFileName: `inventory-allocation-${report?.dateRange.fromDate || "report"}`,
         onStatus: setExportStatus,
@@ -809,31 +813,29 @@ export default function InventoryAllocationReportPage() {
                 <label className="mb-1 block text-xs text-slate-500">
                   Time period
                 </label>
-                <select
+                <ReportFilterSelect
+                  aria-label="Time period"
                   value={draft.datePreset}
-                  onChange={(e) =>
-                    setDraft((prev) => ({
-                      ...prev,
-                      datePreset: e.target.value as InventoryAllocationDatePreset,
-                    }))
+                  options={DATE_PRESET_OPTIONS}
+                  onChange={(datePreset) =>
+                    setDraft((prev) => ({ ...prev, datePreset }))
                   }
-                  className="w-full cursor-pointer rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-indigo-400 focus:outline-none"
-                >
-                  {DATE_PRESET_OPTIONS.map((option) => (
-                    <option key={option.value} value={option.value}>
-                      {option.label}
-                    </option>
-                  ))}
-                </select>
+                />
 
                 {draft.datePreset === "CUSTOM" ? (
-                  <ReportCustomDateFields
-                    className="mt-3"
-                    fromText={customFromText}
-                    toText={customToText}
-                    onFromTextChange={setCustomFromText}
-                    onToTextChange={setCustomToText}
-                  />
+                  <>
+                    <ReportCustomDateFields
+                      className="mt-3"
+                      fromText={customFromText}
+                      toText={customToText}
+                      onFromTextChange={setCustomFromText}
+                      onToTextChange={setCustomToText}
+                    />
+                    <p className="mt-2 text-xs text-slate-500">
+                      Custom range can span up to 365 days. Use it for a forward
+                      window such as the next 6 months.
+                    </p>
+                  </>
                 ) : null}
               </section>
 

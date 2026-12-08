@@ -2,10 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import { ROUTES } from "@/constants";
 import { Toast, useToast } from "@/components/ui/Toast";
-import {
-  DownloadToolbarButton,
-  RefreshToolbarButton,
-} from "@/components/ui/reportToolbar";
+import { ExportButton } from "@/components/ui/ExportButton";
+import { RefreshToolbarButton } from "@/components/ui/reportToolbar";
 import { DataTable } from "@/components/ui";
 import type { GridColDef, GridSortModel } from "@mui/x-data-grid";
 import {
@@ -33,11 +31,17 @@ import {
   X,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { extractErrorMessage } from "../components/ReportJsonPanel";
 import {
+  exportStatusLabel,
   formatReportDate,
   isoToReportDateText,
   validateCustomDateRange,
 } from "../components/reportUiHelpers";
+import type {
+  ExportJobStatus,
+  ReportExportFormat,
+} from "../services/reportExportService";
 import { ReportCustomDateFields } from "../components/ReportCustomDateFields";
 import {
   ReportAppliedFilters,
@@ -199,6 +203,8 @@ export default function BookingSummaryPage() {
   const isSuperAdmin = hasAnyRole(user?.roles, [ROLES.SUPER_ADMIN]);
 
   const [loading, setLoading] = useState(false);
+  const [exporting, setExporting] = useState(false);
+  const [exportStatus, setExportStatus] = useState<ExportJobStatus | null>(null);
   const [lastUpdatedAt, setLastUpdatedAt] = useState<Date | null>(null);
   const [hotels, setHotels] = useState<BookingSummaryHotelRow[]>([]);
   const [summary, setSummary] = useState({
@@ -294,6 +300,29 @@ export default function BookingSummaryPage() {
     };
   }, []);
 
+  const reportParams = useMemo(
+    () => ({
+      sort,
+      sortDir,
+      datePreset,
+      fromDate: datePreset === "CUSTOM" ? customFrom : undefined,
+      toDate: datePreset === "CUSTOM" ? customTo : undefined,
+      propertyIds: selectedPropertyIds,
+      cityIds: selectedCityIds,
+      search: debouncedSearch || undefined,
+    }),
+    [
+      sort,
+      sortDir,
+      datePreset,
+      customFrom,
+      customTo,
+      selectedPropertyIds,
+      selectedCityIds,
+      debouncedSearch,
+    ],
+  );
+
   const fetchSummary = useCallback(async () => {
     if (datePreset === "CUSTOM" && (!customFrom || !customTo)) {
       return;
@@ -303,14 +332,7 @@ export default function BookingSummaryPage() {
       const data = await bookingSummaryService.getBookingSummary({
         page,
         size: pageSize,
-        sort,
-        sortDir,
-        datePreset,
-        fromDate: datePreset === "CUSTOM" ? customFrom : undefined,
-        toDate: datePreset === "CUSTOM" ? customTo : undefined,
-        propertyIds: selectedPropertyIds,
-        cityIds: selectedCityIds,
-        search: debouncedSearch || undefined,
+        ...reportParams,
       });
       setHotels(data.hotels);
       setSummary(data.summary);
@@ -329,18 +351,7 @@ export default function BookingSummaryPage() {
     } finally {
       setLoading(false);
     }
-  }, [
-    page,
-    pageSize,
-    sort,
-    sortDir,
-    datePreset,
-    customFrom,
-    customTo,
-    selectedPropertyIds,
-    selectedCityIds,
-    debouncedSearch,
-  ]);
+  }, [page, pageSize, datePreset, customFrom, customTo, reportParams]);
 
   useEffect(() => {
     fetchSummary();
@@ -399,53 +410,29 @@ export default function BookingSummaryPage() {
     );
   }, [cityOptions, cityFilterQuery]);
 
-  const downloadCsv = () => {
-    if (!hotels.length) {
-      showToast("No rows to download", "error");
+  const customRangeInvalid =
+    datePreset === "CUSTOM" && (!customFrom || !customTo);
+
+  const handleExport = async (format: ReportExportFormat) => {
+    if (customRangeInvalid) {
+      showToast("Select a valid custom date range before exporting", "error");
       return;
     }
-    const header = [
-      "Hotel",
-      "Code",
-      "City",
-      "State",
-      "Todays Bookings",
-      "Todays Check Ins",
-      "Staying Today",
-      "Todays Check Outs",
-      "Net Bookings",
-      "Hotel Earnings",
-      ...(isSuperAdmin ? ["OTA Earnings"] : []),
-      "Currency",
-    ];
-    const rows = hotels.map((h) => [
-      h.hotelName,
-      h.hotelCode ?? "",
-      h.city ?? "",
-      h.state ?? "",
-      h.metrics.todaysBookings,
-      h.metrics.todaysCheckins,
-      h.metrics.stayingToday,
-      h.metrics.todaysCheckouts,
-      h.metrics.netBookings,
-      h.metrics.hotelEarnings?.amount ?? 0,
-      ...(isSuperAdmin ? [h.metrics.otaEarnings?.amount ?? 0] : []),
-      h.metrics.hotelEarnings?.currency ??
-        h.metrics.otaEarnings?.currency ??
-        "INR",
-    ]);
-    const csv = [header, ...rows]
-      .map((row) =>
-        row.map((cell) => `"${String(cell).replace(/"/g, '""')}"`).join(","),
-      )
-      .join("\n");
-    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `booking-summary-${dateRange.fromDate || "export"}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
+    setExporting(true);
+    setExportStatus("QUEUED");
+    try {
+      await bookingSummaryService.exportReport(
+        reportParams,
+        format,
+        setExportStatus,
+      );
+      showToast("Booking summary downloaded", "success");
+    } catch (error) {
+      showToast(extractErrorMessage(error), "error");
+    } finally {
+      setExporting(false);
+      setExportStatus(null);
+    }
   };
 
   const columnTotals = useMemo(() => {
@@ -688,7 +675,17 @@ export default function BookingSummaryPage() {
                   onClick={() => setFilterOpen(true)}
                   activeCount={activeFilterCount}
                 />
-                <DownloadToolbarButton onClick={downloadCsv} tooltip="Download" />
+                <ExportButton
+                  iconOnly
+                  disabled={exporting || loading || customRangeInvalid}
+                  exporting={exporting}
+                  exportingLabel={
+                    exportStatusLabel(exportStatus) || "Exporting…"
+                  }
+                  onExportExcel={() => void handleExport("EXCEL")}
+                  onExportCSV={() => void handleExport("CSV")}
+                  onExportPDF={() => void handleExport("PDF")}
+                />
                 <RefreshToolbarButton
                   onClick={fetchSummary}
                   busy={loading}

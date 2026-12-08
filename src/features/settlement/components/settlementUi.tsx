@@ -117,7 +117,12 @@ export function settlementStatusTone(status?: string | null): string {
   if (value === "REJECTED") {
     return "bg-rose-50 text-rose-800 ring-rose-200";
   }
-  if (value === "PAYMENT_QUEUED" || value === "PAYMENT_PROCESSING") {
+  if (
+    value === "PAYMENT_QUEUED" ||
+    value === "PAYMENT_PROCESSING" ||
+    value === "QUEUED" ||
+    value === "PROCESSING"
+  ) {
     return "bg-sky-50 text-sky-800 ring-sky-200";
   }
   if (value === "PAID") {
@@ -465,7 +470,12 @@ export function settlementStatusSurface(status?: string | null): string {
   ) {
     return "border-violet-100 bg-gradient-to-br from-violet-50 to-white";
   }
-  if (value === "PAYMENT_QUEUED" || value === "PAYMENT_PROCESSING") {
+  if (
+    value === "PAYMENT_QUEUED" ||
+    value === "PAYMENT_PROCESSING" ||
+    value === "QUEUED" ||
+    value === "PROCESSING"
+  ) {
     return "border-sky-100 bg-gradient-to-br from-sky-50 to-white";
   }
   if (value === "NO_SETTLEMENT_DUE") {

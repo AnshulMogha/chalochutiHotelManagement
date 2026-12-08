@@ -22,7 +22,15 @@ import {
   DownloadToolbarButton,
   ReportSectionTabs,
 } from "@/components/ui/reportToolbar";
-import { ReportRefreshButton } from "@/features/reports/components/ReportFilterDrawer";
+import {
+  ReportAppliedFilters,
+  ReportAppliedRange,
+  ReportFilterButton,
+  ReportFilterDrawer,
+  ReportFilterSelect,
+  ReportRefreshButton,
+} from "@/features/reports/components/ReportFilterDrawer";
+import { formatReportingMonthLabel } from "@/features/reports/components/hotelCommissionReportUi";
 import { Toast, useToast } from "@/components/ui/Toast";
 import { canGenerateHotelCommissionReports } from "@/constants/roles";
 import { useAuth } from "@/hooks/useAuth";
@@ -31,7 +39,6 @@ import {
   exportStatusLabel,
   formatFinanceCurrency,
   formatStatusLabel,
-  ReportPageHeader,
   SummaryCard,
 } from "@/features/reports/components/reportUiHelpers";
 import { hotelCommissionProcessingService } from "@/features/reports/services/hotelCommissionProcessingService";
@@ -118,6 +125,24 @@ function isQueueRowSelectable(row: CommissionProcessingRow): boolean {
   return String(row.invoiceStatus ?? "").toUpperCase() !== "ISSUED";
 }
 
+function queueRowSelectionId(
+  row: CommissionProcessingRow,
+): number | string | null {
+  const id = row.statementId ?? row.hotelId;
+  return id == null ? null : id;
+}
+
+function eligibleQueueRowIds(
+  pageRows: CommissionProcessingRow[],
+): Set<number | string> {
+  return new Set(
+    pageRows
+      .filter(isQueueRowSelectable)
+      .map(queueRowSelectionId)
+      .filter((id): id is number | string => id != null),
+  );
+}
+
 const POLL_INTERVAL_MS = 2000;
 const PAGE_SIZE_OPTIONS = [20, 50, 100];
 
@@ -131,6 +156,36 @@ function currentMonth(): string {
   const now = new Date();
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
 }
+
+const FILTER_FIELD_CLASS =
+  "w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 shadow-sm outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-100";
+
+type QueueFilters = {
+  reportingMonth: string;
+  status: CommissionStatementStatus | "";
+  stateCode: string;
+};
+
+const DEFAULT_QUEUE_FILTERS: QueueFilters = {
+  reportingMonth: previousMonth(),
+  status: "",
+  stateCode: "",
+};
+
+const STATUS_SELECT_OPTIONS = [
+  { value: "", label: "All statuses" },
+  ...STATUS_OPTIONS.map((s) => ({ value: s.value, label: s.label })),
+];
+
+const QUEUE_GRID_SX = {
+  "& .MuiDataGrid-cell": {
+    alignItems: "flex-start",
+    py: 1,
+  },
+  "& .MuiDataGrid-columnHeaderCheckbox .MuiDataGrid-columnHeaderTitleContainer": {
+    display: "none",
+  },
+} as const;
 
 function formatDateTime(value: string | null): string {
   if (!value) return "—";
@@ -220,18 +275,23 @@ export default function MonthlyCommissionProcessingPage() {
   const canAct = canGenerateHotelCommissionReports(user?.roles);
   const { toast, showToast, hideToast } = useToast();
 
-  const [month, setMonth] = useState(previousMonth);
+  const [appliedFilters, setAppliedFilters] =
+    useState<QueueFilters>(DEFAULT_QUEUE_FILTERS);
+  const [draftFilters, setDraftFilters] =
+    useState<QueueFilters>(DEFAULT_QUEUE_FILTERS);
+  const [filterOpen, setFilterOpen] = useState(false);
   const [tab, setTab] = useState<TabId>("queue");
+
+  const month = appliedFilters.reportingMonth;
+  const statusFilter = appliedFilters.status;
+  const stateFilter = appliedFilters.stateCode;
 
   const [dashboard, setDashboard] =
     useState<CommissionProcessingDashboard>(EMPTY_DASHBOARD);
   const [dashboardLoading, setDashboardLoading] = useState(true);
 
   // queue
-  const [statusFilter, setStatusFilter] = useState<CommissionStatementStatus | "">("");
   const [approvedByMeFilter, setApprovedByMeFilter] = useState(false);
-  const [stateDraft, setStateDraft] = useState("");
-  const [stateFilter, setStateFilter] = useState("");
   const [rows, setRows] = useState<CommissionProcessingRow[]>([]);
   const [queuePage, setQueuePage] = useState(0);
   const [queueSize, setQueueSize] = useState(20);
@@ -239,6 +299,8 @@ export default function MonthlyCommissionProcessingPage() {
   const [queueLoading, setQueueLoading] = useState(true);
   const [selection, setSelection] = useState<GridRowSelectionModel>(EMPTY_SELECTION);
   const [selectAllEligible, setSelectAllEligible] = useState(false);
+  /** Avoid clearing select-all when we update the grid selection programmatically. */
+  const selectionSyncRef = useRef(false);
 
   // exceptions
   const [exceptionRows, setExceptionRows] = useState<CommissionProcessingRow[]>([]);
@@ -379,11 +441,49 @@ export default function MonthlyCommissionProcessingPage() {
   useEffect(() => {
     setSelection(EMPTY_SELECTION);
     setSelectAllEligible(false);
+    setApprovedByMeFilter(false);
     setQueuePage(0);
     setExceptionPage(0);
     setBatchPage(0);
     setActiveBatch(null);
   }, [month]);
+
+  const syncPageSelectionForSelectAll = useCallback(
+    (pageRows: CommissionProcessingRow[]) => {
+      const pageEligible = eligibleQueueRowIds(pageRows);
+      selectionSyncRef.current = true;
+      setSelection((prev) => {
+        const next =
+          prev.type === "include" ? new Set(prev.ids) : new Set<number | string>();
+        for (const row of pageRows) {
+          const id = queueRowSelectionId(row);
+          if (id == null) continue;
+          if (pageEligible.has(id)) {
+            next.add(id);
+          } else {
+            next.delete(id);
+          }
+        }
+        return { type: "include", ids: next };
+      });
+    },
+    [],
+  );
+
+  const handleSelectAllEligibleChange = (checked: boolean) => {
+    setSelectAllEligible(checked);
+    if (!checked) {
+      setSelection(EMPTY_SELECTION);
+      return;
+    }
+    syncPageSelectionForSelectAll(rows);
+  };
+
+  // Keep visible row checkboxes in sync when "select all eligible" is on.
+  useEffect(() => {
+    if (!selectAllEligible) return;
+    syncPageSelectionForSelectAll(rows);
+  }, [rows, selectAllEligible, syncPageSelectionForSelectAll]);
 
   // Drop issued / void rows from the selection after refresh (e.g. just approved).
   useEffect(() => {
@@ -569,26 +669,74 @@ export default function MonthlyCommissionProcessingPage() {
     }
   };
 
+  const activeFilterCount = useMemo(
+    () =>
+      (appliedFilters.reportingMonth !== previousMonth() ? 1 : 0) +
+      (appliedFilters.status ? 1 : 0) +
+      (appliedFilters.stateCode.trim() ? 1 : 0) +
+      (approvedByMeFilter ? 1 : 0),
+    [appliedFilters, approvedByMeFilter],
+  );
+
+  const appliedFilterItems = useMemo(
+    () => [
+      {
+        label: "Month",
+        value: formatReportingMonthLabel(appliedFilters.reportingMonth),
+      },
+      appliedFilters.status
+        ? {
+            label: "Status",
+            value:
+              STATUS_OPTIONS.find((s) => s.value === appliedFilters.status)
+                ?.label ?? formatStatusLabel(appliedFilters.status),
+          }
+        : null,
+      appliedFilters.stateCode.trim()
+        ? { label: "State (GST)", value: appliedFilters.stateCode.trim() }
+        : null,
+      approvedByMeFilter ? { label: "Approved by me", value: "Yes" } : null,
+    ],
+    [appliedFilters, approvedByMeFilter],
+  );
+
+  const openFilterDrawer = () => {
+    setDraftFilters(appliedFilters);
+    setFilterOpen(true);
+  };
+
+  const applyQueueFilters = () => {
+    setAppliedFilters({
+      ...draftFilters,
+      stateCode: draftFilters.stateCode.replace(/\D/g, "").slice(0, 2),
+    });
+    setApprovedByMeFilter(false);
+    setQueuePage(0);
+    setFilterOpen(false);
+  };
+
+  const resetQueueFilters = () => {
+    setDraftFilters(DEFAULT_QUEUE_FILTERS);
+    setAppliedFilters(DEFAULT_QUEUE_FILTERS);
+    setApprovedByMeFilter(false);
+    setQueuePage(0);
+    setFilterOpen(false);
+  };
+
   const applyStatusKpi = (status: CommissionStatementStatus | "") => {
     setTab("queue");
     setApprovedByMeFilter(false);
-    setStatusFilter(status);
+    setAppliedFilters((prev) => ({ ...prev, status }));
+    setDraftFilters((prev) => ({ ...prev, status }));
     setQueuePage(0);
   };
 
   const applyApprovedByMeKpi = () => {
     setTab("queue");
-    setStatusFilter("");
+    setAppliedFilters((prev) => ({ ...prev, status: "" }));
+    setDraftFilters((prev) => ({ ...prev, status: "" }));
     setApprovedByMeFilter(true);
     setQueuePage(0);
-  };
-
-  const applyStateFilter = () => {
-    const normalized = stateDraft.trim();
-    if (normalized !== stateFilter) {
-      setStateFilter(normalized);
-      setQueuePage(0);
-    }
   };
 
   /* ----------------------------- columns ----------------------------- */
@@ -601,12 +749,12 @@ export default function MonthlyCommissionProcessingPage() {
       minWidth: 200,
       sortable: false,
       renderCell: ({ row }) => (
-        <div className="min-w-0">
-          <p className="truncate font-semibold text-slate-900">
+        <div
+          className="min-w-0 py-0.5"
+          title={row.hotelId ? `Hotel ID: ${row.hotelId}` : undefined}
+        >
+          <p className="line-clamp-2 font-semibold leading-snug text-slate-900">
             {row.hotelName || "—"}
-          </p>
-          <p className="truncate font-mono text-[11px] text-slate-500">
-            {row.hotelId}
           </p>
         </div>
       ),
@@ -636,28 +784,39 @@ export default function MonthlyCommissionProcessingPage() {
       {
         field: "totalBookings",
         headerName: "Bookings",
-        width: 90,
-        type: "number",
+        width: 96,
+        align: "right",
+        headerAlign: "right",
         sortable: false,
+        valueGetter: (_, row) =>
+          row.totalBookings == null
+            ? "—"
+            : row.totalBookings.toLocaleString("en-IN"),
       },
       {
         field: "netCommission",
         headerName: "Net commission",
-        minWidth: 130,
+        minWidth: 128,
+        align: "right",
+        headerAlign: "right",
         sortable: false,
         renderCell: ({ row }) => formatFinanceCurrency(row.netCommission, row.currency),
       },
       {
         field: "totalTax",
         headerName: "GST",
-        minWidth: 110,
+        minWidth: 108,
+        align: "right",
+        headerAlign: "right",
         sortable: false,
         renderCell: ({ row }) => formatFinanceCurrency(row.totalTax, row.currency),
       },
       {
         field: "invoiceTotal",
         headerName: "Invoice total",
-        minWidth: 130,
+        minWidth: 128,
+        align: "right",
+        headerAlign: "right",
         sortable: false,
         renderCell: ({ row }) => formatFinanceCurrency(row.invoiceTotal, row.currency),
       },
@@ -707,8 +866,8 @@ export default function MonthlyCommissionProcessingPage() {
       {
         field: "validationErrors",
         headerName: "Validation",
-        flex: 1,
-        minWidth: 180,
+        minWidth: 160,
+        flex: 0.8,
         sortable: false,
         renderCell: ({ row }) => <ErrorChips errors={row.validationErrors} />,
       },
@@ -907,24 +1066,32 @@ export default function MonthlyCommissionProcessingPage() {
       />
       <div className="min-h-full bg-[#f7f8fa]">
         <div className="mx-auto max-w-350 space-y-3 px-3 py-2 sm:px-4">
-          <ReportPageHeader
-            title="Monthly Commission Processing"
-            description="Validate drafts, then approve to generate and issue tax invoices in one step"
-            icon={ClipboardCheck}
-            iconClassName="bg-gradient-to-br from-indigo-500 to-blue-700"
-            borderClassName="border-indigo-100"
-            actions={
+          <div className="overflow-hidden rounded-2xl border border-indigo-100 bg-white shadow-sm">
+            <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+              <div className="flex min-w-0 items-center gap-3">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 to-blue-700 text-white shadow-sm">
+                  <ClipboardCheck className="h-5 w-5" />
+                </div>
+                <div className="min-w-0">
+                  <h1 className="truncate text-lg font-bold text-slate-900">
+                    Monthly Commission Processing
+                  </h1>
+                  <p className="mt-0.5 text-xs text-slate-500">
+                    Validate drafts, then approve to generate and issue tax invoices
+                    in one step.
+                  </p>
+                </div>
+              </div>
               <div className="flex flex-wrap items-center gap-2">
-                <label className="flex items-center gap-2 text-[12px] font-semibold text-slate-600">
-                  Month
-                  <input
-                    type="month"
-                    value={month}
-                    max={currentMonth()}
-                    onChange={(e) => e.target.value && setMonth(e.target.value)}
-                    className="h-9 rounded-lg border border-slate-200 bg-white px-2 text-[13px] font-medium text-slate-800"
-                  />
-                </label>
+                <ReportAppliedRange
+                  detail={formatReportingMonthLabel(month)}
+                />
+                <ReportFilterButton
+                  onClick={openFilterDrawer}
+                  activeCount={activeFilterCount}
+                  open={filterOpen}
+                  label="Filters"
+                />
                 <ExportButton
                   iconOnly
                   disabled={exporting || dashboardLoading}
@@ -941,8 +1108,11 @@ export default function MonthlyCommissionProcessingPage() {
                   loading={dashboardLoading || queueLoading}
                 />
               </div>
-            }
-          />
+            </div>
+            <div className="border-t border-slate-100 px-4 py-2.5">
+              <ReportAppliedFilters items={appliedFilterItems} />
+            </div>
+          </div>
 
           <div className="grid grid-cols-2 gap-2 md:grid-cols-3 xl:grid-cols-6">
             <SummaryCard
@@ -1027,7 +1197,10 @@ export default function MonthlyCommissionProcessingPage() {
                   <span className="font-medium text-slate-600">
                     {formatListCount(queueTotal, "statement")}
                   </span>
-                  <span className="text-slate-400"> · {month}</span>
+                  <span className="text-slate-400">
+                    {" "}
+                    · {formatReportingMonthLabel(month)}
+                  </span>
                   {selectAllEligible ? (
                     <span className="ml-1 font-semibold text-[#2f3d95]">
                       · all eligible selected
@@ -1039,46 +1212,18 @@ export default function MonthlyCommissionProcessingPage() {
                   ) : null}
                 </>
               }
-              headerActions={
-                <div className="flex flex-wrap items-center gap-2">
-                  <select
-                    value={approvedByMeFilter ? "" : statusFilter}
-                    onChange={(e) => {
-                      setApprovedByMeFilter(false);
-                      setStatusFilter(e.target.value as CommissionStatementStatus | "");
-                      setQueuePage(0);
-                    }}
-                    className="h-9 rounded-lg border border-slate-200 bg-white px-2 text-[13px]"
-                    aria-label="Status filter"
-                  >
-                    <option value="">All statuses</option>
-                    {STATUS_OPTIONS.map((s) => (
-                      <option key={s.value} value={s.value}>
-                        {s.label}
-                      </option>
-                    ))}
-                  </select>
-                  <input
-                    value={stateDraft}
-                    onChange={(e) =>
-                      setStateDraft(e.target.value.replace(/\D/g, "").slice(0, 2))
-                    }
-                    onBlur={applyStateFilter}
-                    onKeyDown={(e) => e.key === "Enter" && applyStateFilter()}
-                    placeholder="State code (GST)"
-                    inputMode="numeric"
-                    className="h-9 w-32 rounded-lg border border-slate-200 bg-white px-2 text-[13px]"
-                    aria-label="State code filter"
-                  />
-                </div>
-              }
               afterHeader={
                 <div className="flex flex-wrap items-center gap-2 border-b border-slate-100 px-3 py-2">
-                  <label className="flex cursor-pointer items-center gap-1.5 text-[12px] font-semibold text-slate-700">
+                  <label
+                    className="flex cursor-pointer items-center gap-1.5 text-[12px] font-semibold text-slate-700"
+                    title="Select every eligible statement for this month and filter. Issued or void rows cannot be selected."
+                  >
                     <input
                       type="checkbox"
                       checked={selectAllEligible}
-                      onChange={(e) => setSelectAllEligible(e.target.checked)}
+                      onChange={(e) =>
+                        handleSelectAllEligibleChange(e.target.checked)
+                      }
                       className="h-3.5 w-3.5 accent-[#2f3d95]"
                     />
                     Select all eligible
@@ -1144,18 +1289,22 @@ export default function MonthlyCommissionProcessingPage() {
               rowSelectionModel={selection}
               onRowSelectionModelChange={(model) => {
                 setSelection(model);
-                if (model.type === "include" && model.ids.size > 0) {
-                  setSelectAllEligible(false);
+                if (selectionSyncRef.current) {
+                  selectionSyncRef.current = false;
+                  return;
                 }
+                setSelectAllEligible(false);
               }}
               isRowSelectable={(params) =>
                 isQueueRowSelectable(params.row as CommissionProcessingRow)
               }
               disableRowSelectionOnClick
               disableColumnFilter
-              showToolbar
+              showToolbar={false}
               showExport={false}
               allowHorizontalScroll
+              getRowHeight={() => "auto"}
+              sx={QUEUE_GRID_SX}
               localeText={{
                 noRowsLabel:
                   "No statements for this month yet. Drafts are generated on the 1st of every month.",
@@ -1168,7 +1317,8 @@ export default function MonthlyCommissionProcessingPage() {
               title="Validation exceptions"
               subtitle={
                 <span className="font-medium text-slate-600">
-                  {formatListCount(exceptionTotal, "exception")} · {month}
+                  {formatListCount(exceptionTotal, "exception")} ·{" "}
+                  {formatReportingMonthLabel(month)}
                 </span>
               }
               rows={exceptionRows}
@@ -1188,7 +1338,7 @@ export default function MonthlyCommissionProcessingPage() {
               pageSizeOptions={PAGE_SIZE_OPTIONS}
               disableRowSelectionOnClick
               disableColumnFilter
-              showToolbar
+              showToolbar={false}
               showExport={false}
               allowHorizontalScroll
               getRowHeight={() => "auto"}
@@ -1204,7 +1354,8 @@ export default function MonthlyCommissionProcessingPage() {
               title="Processing batches"
               subtitle={
                 <span className="font-medium text-slate-600">
-                  {formatListCount(batchTotal, "batch")} · {month}
+                  {formatListCount(batchTotal, "batch")} ·{" "}
+                  {formatReportingMonthLabel(month)}
                 </span>
               }
               rows={batches}
@@ -1220,7 +1371,7 @@ export default function MonthlyCommissionProcessingPage() {
               pageSizeOptions={[20]}
               disableRowSelectionOnClick
               disableColumnFilter
-              showToolbar
+              showToolbar={false}
               showExport={false}
               allowHorizontalScroll
               localeText={{ noRowsLabel: "No batches have run for this month." }}
@@ -1228,6 +1379,80 @@ export default function MonthlyCommissionProcessingPage() {
           ) : null}
         </div>
       </div>
+
+      <ReportFilterDrawer
+        open={filterOpen}
+        onClose={() => setFilterOpen(false)}
+        onReset={resetQueueFilters}
+        onApply={applyQueueFilters}
+        title="Filters"
+        resetLabel="Reset"
+        applyLabel="Apply"
+      >
+        <section>
+          <h3 className="mb-2 text-sm font-bold text-slate-900">
+            Reporting period
+          </h3>
+          <label className="block text-sm">
+            <span className="mb-1 block text-xs font-medium text-slate-600">
+              Reporting month
+            </span>
+            <input
+              type="month"
+              className={FILTER_FIELD_CLASS}
+              max={currentMonth()}
+              value={draftFilters.reportingMonth}
+              onChange={(event) => {
+                if (!event.target.value) return;
+                setDraftFilters((prev) => ({
+                  ...prev,
+                  reportingMonth: event.target.value,
+                }));
+              }}
+            />
+          </label>
+        </section>
+
+        <section className="border-t border-slate-100 pt-5">
+          <h3 className="mb-2 text-sm font-bold text-slate-900">Queue filters</h3>
+          <div className="space-y-3">
+            <label className="block text-sm">
+              <span className="mb-1 block text-xs font-medium text-slate-600">
+                Statement status
+              </span>
+              <ReportFilterSelect
+                aria-label="Statement status"
+                value={draftFilters.status}
+                options={STATUS_SELECT_OPTIONS}
+                onChange={(value) =>
+                  setDraftFilters((prev) => ({
+                    ...prev,
+                    status: value as CommissionStatementStatus | "",
+                  }))
+                }
+              />
+            </label>
+            <label className="block text-sm">
+              <span className="mb-1 block text-xs font-medium text-slate-600">
+                State code (GST)
+              </span>
+              <input
+                className={FILTER_FIELD_CLASS}
+                value={draftFilters.stateCode}
+                onChange={(event) =>
+                  setDraftFilters((prev) => ({
+                    ...prev,
+                    stateCode: event.target.value.replace(/\D/g, "").slice(0, 2),
+                  }))
+                }
+                placeholder="e.g. 27"
+                inputMode="numeric"
+                aria-label="State code filter"
+              />
+            </label>
+          </div>
+        </section>
+      </ReportFilterDrawer>
 
       {confirmAction ? (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4">
