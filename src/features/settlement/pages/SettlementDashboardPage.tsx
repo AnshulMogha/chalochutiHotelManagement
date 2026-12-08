@@ -143,7 +143,6 @@ const DATE_PRESETS: { value: SettlementDatePreset; label: string }[] = [
   ["LAST_30_DAYS", "Last 30 days"],
   ["LAST_180_DAYS", "Last 180 days"],
   ["LAST_365_DAYS", "Last 365 days"],
-  ["ALL_TIME", "All time"],
   ["CUSTOM", "Custom"],
 ].map(([value, label]) => ({ value: value as SettlementDatePreset, label }));
 

@@ -79,7 +79,6 @@ const DATE_PRESETS: { value: RevenueDatePreset; label: string }[] = [
   { value: "LAST_365_DAYS", label: "Last 365 days" },
   { value: "NEXT_7_DAYS", label: "Next 7 days" },
   { value: "NEXT_30_DAYS", label: "Next 30 days" },
-  { value: "ALL_TIME", label: "All time" },
   { value: "CUSTOM", label: "Custom" },
 ];
 
