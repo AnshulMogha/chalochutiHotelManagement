@@ -10,6 +10,7 @@ import { UploadModal } from "./UploadModal";
 import { MediaAssignmentModal } from "./MediaAssignmentModal";
 import { SingleMediaTagModal } from "./SingleMediaTagModal";
 import type { MediaFile, MediaTag, ActiveTab, RoomMediaFile } from "./types";
+import { MAX_FILES_PER_UPLOAD } from "./constants";
 
 export function PhotosAndVideosStep() {
   const { readOnly } = useOutletContext<{ readOnly?: boolean }>();
@@ -142,7 +143,6 @@ export function PhotosAndVideosStep() {
 
     const maxImageSize = 5 * 1024 * 1024;
     const maxVideoSize = 50 * 1024 * 1024;
-    const maxFilesPerUpload = 10;
     const allowedImageMimeTypes = new Set([
       "image/jpeg",
       "image/jpg",
@@ -155,8 +155,10 @@ export function PhotosAndVideosStep() {
       "video/quicktime",
     ]);
 
-    if (files.length > maxFilesPerUpload) {
-      alert("You can upload a maximum of 10 files at a time.");
+    if (files.length > MAX_FILES_PER_UPLOAD) {
+      alert(
+        `You can upload a maximum of ${MAX_FILES_PER_UPLOAD} files at a time.`,
+      );
       return;
     }
 
@@ -186,7 +188,7 @@ export function PhotosAndVideosStep() {
 
     if (validFiles.length === 0) {
       alert(
-        "No valid files selected. Images: jpg/jpeg/png/webp up to 5 MB. Videos: mp4/webm/mov up to 50 MB. Max 10 files per upload.",
+        `No valid files selected. Images: jpg/jpeg/png/webp up to 5 MB. Videos: mp4/webm/mov up to 50 MB. Max ${MAX_FILES_PER_UPLOAD} files per upload.`,
       );
       return;
     }

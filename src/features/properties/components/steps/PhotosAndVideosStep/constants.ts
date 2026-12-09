@@ -1,5 +1,8 @@
 import type { MediaTag } from "./types";
 
+/** Maximum photos/videos per upload (onboarding and property Photos & Videos). */
+export const MAX_FILES_PER_UPLOAD = 50;
+
 export const MEDIA_TAGS: { value: MediaTag; label: string }[] = [
   { value: "EXTERIOR", label: "Exterior" },
   { value: "LOBBY", label: "Lobby" },

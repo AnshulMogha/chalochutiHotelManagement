@@ -6,7 +6,10 @@ import { Button } from "@/components/ui/Button";
 import { Toast, useToast } from "@/components/ui/Toast";
 import { cn } from "@/lib/utils";
 import { isVideoMediaUrl } from "@/features/properties/utils/mediaPreview";
-import { MEDIA_TAGS } from "@/features/properties/components/steps/PhotosAndVideosStep/constants";
+import {
+  MAX_FILES_PER_UPLOAD,
+  MEDIA_TAGS,
+} from "@/features/properties/components/steps/PhotosAndVideosStep/constants";
 import type { MediaTag } from "@/features/properties/components/steps/PhotosAndVideosStep/types";
 import { UploadModal } from "@/features/properties/components/steps/PhotosAndVideosStep/UploadModal";
 import {
@@ -205,7 +208,6 @@ export function PropertyMediaTab({
 
     const maxImageSize = 5 * 1024 * 1024;
     const maxVideoSize = 50 * 1024 * 1024;
-    const maxFilesPerUpload = 10;
     const allowedImageMimeTypes = new Set([
       "image/jpeg",
       "image/jpg",
@@ -218,8 +220,11 @@ export function PropertyMediaTab({
       "video/quicktime",
     ]);
 
-    if (files.length > maxFilesPerUpload) {
-      showToast("You can upload a maximum of 10 files at a time.", "error");
+    if (files.length > MAX_FILES_PER_UPLOAD) {
+      showToast(
+        `You can upload a maximum of ${MAX_FILES_PER_UPLOAD} files at a time.`,
+        "error",
+      );
       return;
     }
 
@@ -249,7 +254,7 @@ export function PropertyMediaTab({
 
     if (validFiles.length === 0) {
       showToast(
-        "No valid files selected. Images: jpg/jpeg/png/webp up to 5 MB. Videos: mp4/webm/mov up to 50 MB. Max 10 files per upload.",
+        `No valid files selected. Images: jpg/jpeg/png/webp up to 5 MB. Videos: mp4/webm/mov up to 50 MB. Max ${MAX_FILES_PER_UPLOAD} files per upload.`,
         "error",
       );
       return;

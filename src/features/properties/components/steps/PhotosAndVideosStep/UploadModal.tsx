@@ -8,6 +8,7 @@ import {
   compressHotelImage,
   shouldCompressHotelImage,
 } from "@/features/properties/utils/compressHotelImage";
+import { MAX_FILES_PER_UPLOAD } from "./constants";
 
 interface UploadModalProps {
   isOpen: boolean;
@@ -17,7 +18,6 @@ interface UploadModalProps {
 }
 
 const MAX_VIDEO_SIZE_BYTES = 50 * 1024 * 1024;
-const MAX_FILES_PER_UPLOAD = 10;
 const ALLOWED_IMAGE_MIME_TYPES = new Set([
   "image/jpeg",
   "image/jpg",
