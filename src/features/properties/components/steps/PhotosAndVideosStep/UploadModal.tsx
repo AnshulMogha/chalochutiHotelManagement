@@ -6,6 +6,7 @@ import {
   IMAGE_MIN_ORIGINAL_BYTES,
   IMAGE_SOURCE_MAX_BYTES,
   compressHotelImage,
+  imageMinOriginalSizeLabel,
   shouldCompressHotelImage,
 } from "@/features/properties/utils/compressHotelImage";
 import { MAX_FILES_PER_UPLOAD } from "./constants";
@@ -149,7 +150,9 @@ export function UploadModal({
       }
 
       if (isImage && file.size < IMAGE_MIN_ORIGINAL_BYTES) {
-        invalid.push(`${file.name}: image must be larger than 250 KB`);
+        invalid.push(
+          `${file.name}: image must be at least ${imageMinOriginalSizeLabel()}`,
+        );
         return;
       }
 
@@ -322,7 +325,9 @@ export function UploadModal({
             <div className="rounded-lg border border-blue-100 bg-blue-50/80 px-3 py-2.5 text-xs text-blue-900">
               <p className="mb-1 font-semibold">Images</p>
               <p className="text-blue-800">jpg, jpeg, png, webp</p>
-              <p className="mt-1 text-blue-700">Min 250 KB each</p>
+              <p className="mt-1 text-blue-700">
+                Min {imageMinOriginalSizeLabel()} each
+              </p>
             </div>
             <div className="rounded-lg border border-indigo-100 bg-indigo-50/80 px-3 py-2.5 text-xs text-indigo-900">
               <p className="mb-1 font-semibold">Videos</p>

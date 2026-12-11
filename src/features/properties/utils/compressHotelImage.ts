@@ -1,8 +1,12 @@
 import imageCompression from "browser-image-compression";
 import compressionWorkerUrl from "browser-image-compression/dist/browser-image-compression.js?url";
 
-/** Original photos smaller than this are still rejected. */
-export const IMAGE_MIN_ORIGINAL_BYTES = 250 * 1024;
+/** Original photos smaller than this are rejected (onboarding + Photos & Videos). */
+export const IMAGE_MIN_ORIGINAL_BYTES = 100 * 1024;
+
+export function imageMinOriginalSizeLabel(): string {
+  return `${Math.round(IMAGE_MIN_ORIGINAL_BYTES / 1024)} KB`;
+}
 /** Photos larger than this are compressed in the browser before upload. */
 export const IMAGE_COMPRESS_ABOVE_BYTES = 2 * 1024 * 1024;
 /** Largest file we will send to the API. */
