@@ -1059,6 +1059,37 @@ export function canEditPath(user: User | null, pathname: string): boolean {
   return canEditModule(user, module);
 }
 
+function normalizeRequestPath(requestUrl: string): string {
+  let path = requestUrl.split("?")[0];
+  if (path.includes("://")) {
+    try {
+      path = new URL(path).pathname;
+    } catch {
+      return "";
+    }
+  }
+  return path.startsWith("/") ? path : `/${path}`;
+}
+
+/**
+ * Report/MIS exports use POST to start async jobs but are read-only operations.
+ * Users with view access to the current screen may export (e.g. Zonal Manager Hotel
+ * on Onboarding Pipeline with BOOKINGS view-only module permission).
+ */
+export function shouldAllowReadOnlyExport(
+  user: User | null,
+  method: string,
+  requestUrl: string,
+  uiPathname: string,
+): boolean {
+  if (!user) return false;
+  const m = (method || "get").toLowerCase();
+  if (m !== "post") return false;
+  const path = normalizeRequestPath(requestUrl);
+  if (!/\/export$/i.test(path)) return false;
+  return canViewPath(user, uiPathname);
+}
+
 /** Basic Information → Property Details tab: Super Admin only (not Hotel Owner / staff). */
 export function canEditBasicInfoPropertyDetails(user: User | null): boolean {
   if (!user) return true;

@@ -2,7 +2,12 @@ import axios from "axios";
 import type { AxiosError, AxiosInstance, AxiosRequestConfig } from "axios";
 import type { ApiFailureResponse, ApiSuccessResponse } from "./types/api";
 import { API_ENDPOINTS } from "@/constants";
-import { canEditPath, canEditHotelFinanceDetails, shouldBlockBasicInfoWriteRequest } from "@/lib/permissions";
+import {
+  canEditPath,
+  canEditHotelFinanceDetails,
+  shouldAllowReadOnlyExport,
+  shouldBlockBasicInfoWriteRequest,
+} from "@/lib/permissions";
 import {
   canVerifyHotelBank,
   canViewHotelGstChangeMis,
@@ -199,6 +204,16 @@ export class ApiClient {
             (canEditHotelFinanceDetails(user) ||
               isHotelOwner(user?.roles) ||
               canViewHotelGstChangeMis(user?.roles))
+          ) {
+            return config;
+          }
+          if (
+            shouldAllowReadOnlyExport(
+              user,
+              config.method || "get",
+              requestUrl,
+              window.location.pathname,
+            )
           ) {
             return config;
           }
