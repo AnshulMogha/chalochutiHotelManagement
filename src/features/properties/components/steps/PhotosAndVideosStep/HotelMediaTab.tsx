@@ -9,6 +9,7 @@ interface HotelMediaTabProps {
   readOnly?: boolean;
   onAssignClick: () => void;
   onDetach?: (mediaId: string) => void;
+  onSetCover?: (mediaId: number) => void;
 }
 
 export function HotelMediaTab({
@@ -17,7 +18,12 @@ export function HotelMediaTab({
   readOnly = false,
   onAssignClick,
   onDetach,
+  onSetCover,
 }: HotelMediaTabProps) {
+  const hotelImages = hotelMedia.filter((item) => item.type === "IMAGE");
+  const hasCover = hotelMedia.some((item) => item.cover && item.type === "IMAGE");
+  const showMissingCoverWarning = hotelImages.length > 0 && !hasCover;
+
   return (
     <div className="bg-white rounded-xl border border-gray-200 shadow-lg overflow-hidden">
       <div className="bg-linear-to-r from-blue-50 to-indigo-50 px-6 py-4 border-b border-gray-200">
@@ -47,6 +53,17 @@ export function HotelMediaTab({
       </div>
 
       <div className="p-6">
+        {showMissingCoverWarning ? (
+          <p
+            role="alert"
+            className="mb-4 border-b-2 border-red-300 pb-2 text-sm font-medium text-red-600"
+          >
+            No cover photo selected. Click{" "}
+            <span className="font-semibold">Set as cover</span> on one of your
+            hotel photos below — it is shown in search and listings.
+          </p>
+        ) : null}
+
         {hotelMedia.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-12 text-gray-400">
             <ImageIcon className="w-16 h-16 mb-4" />
@@ -70,6 +87,7 @@ export function HotelMediaTab({
             emptyMessage="No media assigned"
             emptySubMessage="Assign media from inventory to hotel"
             onRemove={readOnly ? undefined : onDetach}
+            onSetCover={readOnly ? undefined : onSetCover}
             showDelete={true}
           />
         )}

@@ -1,6 +1,6 @@
 import { useEffect, useState, type MouseEvent } from "react";
 import { createPortal } from "react-dom";
-import { Eye, Play, Tag, Trash2, X } from "lucide-react";
+import { Eye, Image as ImageIcon, Play, Tag, Trash2, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { isVideoMediaType } from "@/features/properties/utils/mediaPreview";
 import type { MediaFile } from "./types";
@@ -9,6 +9,7 @@ interface MediaItemProps {
   item: MediaFile;
   onRemove?: (id: string) => void;
   onAssignTags?: (mediaId: number) => void;
+  onSetCover?: (mediaId: number) => void;
   tagColor?: "blue" | "emerald";
   showDelete?: boolean;
 }
@@ -17,6 +18,7 @@ export function MediaItem({
   item,
   onRemove,
   onAssignTags,
+  onSetCover,
   tagColor = "blue",
   showDelete = false,
 }: MediaItemProps) {
@@ -44,7 +46,14 @@ export function MediaItem({
 
   return (
     <>
-      <div className="relative group rounded-lg overflow-hidden border border-gray-200 bg-gray-100 shadow-sm hover:shadow-md transition-shadow">
+      <div
+        className={cn(
+          "relative group rounded-lg overflow-hidden border bg-gray-100 shadow-sm hover:shadow-md transition-shadow",
+          item.cover && !isVideo
+            ? "border-amber-400 ring-2 ring-amber-300/80"
+            : "border-gray-200",
+        )}
+      >
         <button
           type="button"
           className="w-full text-left"
@@ -118,6 +127,26 @@ export function MediaItem({
             No Tag
           </div>
         )}
+
+        {onSetCover && !isVideo && !item.cover ? (
+          <button
+            type="button"
+            onClick={(event) => {
+              event.stopPropagation();
+              onSetCover(item.mediaId);
+            }}
+            className="absolute bottom-2 left-2 z-20 rounded-md border border-blue-600/35 bg-white/95 px-2 py-1 text-[10px] font-semibold text-blue-700 shadow-md transition-colors hover:bg-blue-50"
+          >
+            Set as cover
+          </button>
+        ) : null}
+
+        {item.cover && !isVideo ? (
+          <div className="absolute bottom-2 left-2 z-10 flex items-center gap-1 rounded-md bg-blue-600 px-2 py-1 text-[10px] font-semibold text-white shadow-sm">
+            <ImageIcon className="h-3 w-3" />
+            Cover photo
+          </div>
+        ) : null}
 
         <div className="absolute bottom-2 right-2 z-20 flex items-center gap-2">
           <button

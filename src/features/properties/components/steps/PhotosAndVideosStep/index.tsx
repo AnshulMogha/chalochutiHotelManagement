@@ -11,6 +11,23 @@ import { MediaAssignmentModal } from "./MediaAssignmentModal";
 import { SingleMediaTagModal } from "./SingleMediaTagModal";
 import type { MediaFile, MediaTag, ActiveTab, RoomMediaFile } from "./types";
 import { MAX_FILES_PER_UPLOAD } from "./constants";
+import type { MediaResponse } from "@/features/properties/services/api.types";
+
+function mapToHotelMediaFile(item: MediaResponse): MediaFile {
+  return {
+    mediaId: item.mediaId,
+    fileUrl: item.fileUrl,
+    type: item.fileType,
+    tag: item.tags && item.tags.length > 0 ? item.tags[0] : "",
+    cover: item.cover,
+  };
+}
+
+function filterHotelMediaItems(items: MediaResponse[]): MediaFile[] {
+  return items
+    .filter((item) => !item.rooms || item.rooms.length === 0)
+    .map(mapToHotelMediaFile);
+}
 
 export function PhotosAndVideosStep() {
   const { readOnly } = useOutletContext<{ readOnly?: boolean }>();
@@ -60,14 +77,7 @@ export function PhotosAndVideosStep() {
         console.log(response);
 
         // Set hotel media - media without rooms (not attached to any room)
-        const hotelMediaItems = response
-          .filter((item) => !item.rooms || item.rooms.length === 0)
-          .map((item) => ({
-            mediaId: item.mediaId,
-            fileUrl: item.fileUrl,
-            type: item.fileType,
-            tag: item.tags && item.tags.length > 0 ? item.tags[0] : "",
-          }));
+        const hotelMediaItems = filterHotelMediaItems(response);
         setHotelMedia(hotelMediaItems);
         setHotelMediaIds(
           hotelMediaItems.map((item) => item.mediaId.toString())
@@ -340,8 +350,9 @@ export function PhotosAndVideosStep() {
             {
               entityType: "HOTEL",
               entityId: hotelId,
-              // Only images can be cover; videos must stay non-cover.
-              cover: mediaItem.type === "IMAGE",
+              cover:
+                mediaItem.type === "IMAGE" &&
+                !hotelMedia.some((m) => m.cover && m.type === "IMAGE"),
               sortOrder: 1,
             },
             mediaId
@@ -391,14 +402,7 @@ export function PhotosAndVideosStep() {
 
       // Refresh media data
       const response = await propertyService.getMedia(hotelId);
-      const hotelMediaItems = response
-        .filter((item) => !item.rooms || item.rooms.length === 0)
-        .map((item) => ({
-          mediaId: item.mediaId,
-          fileUrl: item.fileUrl,
-          type: item.fileType,
-          tag: item.tags[0] || "OTHER",
-        }));
+      const hotelMediaItems = filterHotelMediaItems(response);
       setHotelMedia(hotelMediaItems);
       setHotelMediaIds(hotelMediaItems.map((item) => item.mediaId.toString()));
 
@@ -440,6 +444,28 @@ export function PhotosAndVideosStep() {
     if (readOnly) return;
     setAssignmentContext({ type, roomId });
     setShowAssignmentModal(true);
+  };
+
+  const refreshHotelMediaFromApi = async () => {
+    if (!hotelId) return;
+    const response = await propertyService.getMedia(hotelId);
+    const hotelMediaItems = filterHotelMediaItems(response);
+    setHotelMedia(hotelMediaItems);
+    setHotelMediaIds(hotelMediaItems.map((item) => item.mediaId.toString()));
+    return response;
+  };
+
+  const handleSetCover = async (mediaId: number) => {
+    if (readOnly || !hotelId) return;
+    const media = hotelMedia.find((item) => item.mediaId === mediaId);
+    if (!media || media.type !== "IMAGE") return;
+    try {
+      await propertyService.setMediaCover(hotelId, mediaId);
+      await refreshHotelMediaFromApi();
+    } catch (error) {
+      console.error("Error setting cover image:", error);
+      alert("Failed to set cover photo. Please try again.");
+    }
   };
 
   const toggleRoomExpansion = (roomId: string) => {
@@ -543,6 +569,7 @@ export function PhotosAndVideosStep() {
           readOnly={!!readOnly}
           hotelName={hotelName}
           hotelMedia={hotelMedia}
+          onSetCover={handleSetCover}
           onAssignClick={() => openAssignmentModal("hotel")}
           onDetach={async (mediaId: string) => {
             if (readOnly) return;
@@ -558,14 +585,7 @@ export function PhotosAndVideosStep() {
 
               // Refresh media data
               const response = await propertyService.getMedia(hotelId);
-              const hotelMediaItems = response
-                .filter((item) => !item.rooms || item.rooms.length === 0)
-                .map((item) => ({
-                  mediaId: item.mediaId,
-                  fileUrl: item.fileUrl,
-                  type: item.fileType,
-                  tag: item.tags && item.tags.length > 0 ? item.tags[0] : "",
-                }));
+              const hotelMediaItems = filterHotelMediaItems(response);
               setHotelMedia(hotelMediaItems);
               setHotelMediaIds(
                 hotelMediaItems.map((item) => item.mediaId.toString())

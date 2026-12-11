@@ -6,6 +6,7 @@ interface MediaGridProps {
   media: MediaFile[];
   onRemove?: (id: string) => void;
   onAssignTags?: (mediaId: number) => void;
+  onSetCover?: (mediaId: number) => void;
   tagColor?: "blue" | "emerald";
   showDelete?: boolean;
   emptyMessage?: string;
@@ -16,6 +17,7 @@ export function MediaGrid({
   media,
   onRemove,
   onAssignTags,
+  onSetCover,
   tagColor = "blue",
   showDelete = false,
   emptyMessage = "No media available",
@@ -39,6 +41,7 @@ export function MediaGrid({
           item={item}
           onRemove={onRemove}
           onAssignTags={onAssignTags}
+          onSetCover={onSetCover}
           tagColor={tagColor}
           showDelete={showDelete}
         />

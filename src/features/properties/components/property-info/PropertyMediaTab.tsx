@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback, useRef, type DragEvent, type MouseEvent } from "react";
 import { createPortal } from "react-dom";
 import { adminService, type HotelMediaItem, type HotelRoom } from "@/features/admin/services/adminService";
-import { Building2, Image as ImageIcon, Plus, Upload, X, Check, Tag, Play, Trash2, Star, ChevronDown, ChevronRight, MoreVertical, ArrowUp, ArrowDown, CheckSquare, Square, Loader2, BedDouble, Camera, Eye } from "lucide-react";
+import { Building2, Image as ImageIcon, Plus, Upload, X, Check, Tag, Play, Trash2, ChevronDown, ChevronRight, MoreVertical, ArrowUp, ArrowDown, CheckSquare, Square, Loader2, BedDouble, Camera, Eye } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Toast, useToast } from "@/components/ui/Toast";
 import { cn } from "@/lib/utils";
@@ -51,6 +51,14 @@ function mapHotelMediaItem(item: HotelMediaItem): MediaFile {
     roomName: item.roomName,
     cover: item.cover,
   };
+}
+
+function isMediaVideoItem(item: MediaFile): boolean {
+  return isVideoMediaUrl(item.imageUrl) || isVideoMediaUrl(item.thumbnailUrl);
+}
+
+function isHotelLevelImage(item: MediaFile): boolean {
+  return !item.roomId && !isMediaVideoItem(item);
 }
 
 function buildRoomMediaMapFromItems(items: MediaFile[]): Record<string, MediaFile[]> {
@@ -599,6 +607,12 @@ export function PropertyMediaTab({
   };
 
   const hotelTabActive = activeTab === "hotel";
+  const hotelLevelImages = hotelMedia.filter(isHotelLevelImage);
+  const hasCoverImage = hotelMedia.some(
+    (item) => item.cover && !item.roomId && !isMediaVideoItem(item),
+  );
+  const showMissingCoverWarning =
+    hotelTabActive && !isLoading && hotelLevelImages.length > 0 && !hasCoverImage;
 
   return (
     <>
@@ -703,6 +717,17 @@ export function PropertyMediaTab({
         {/* Hotel Media */}
         {hotelTabActive && (
           <div className="bg-gradient-to-b from-[#f8faff]/90 to-white p-4 sm:p-5">
+              {showMissingCoverWarning ? (
+                <p
+                  role="alert"
+                  className="mb-4 border-b-2 border-red-300 pb-2 text-sm font-medium text-red-600"
+                >
+                  No cover photo selected. On any hotel photo below, click{" "}
+                  <span className="font-semibold">Set as cover</span> or choose{" "}
+                  <span className="font-semibold">Set as cover photo</span> from
+                  the menu (⋮). This image is shown in search and listings.
+                </p>
+              ) : null}
               {isLoading ? (
                 <div className="flex items-center justify-center gap-2 py-12 text-sm text-slate-500">
                   <Loader2 className="h-4 w-4 animate-spin text-[#2f3d95]" />
@@ -744,6 +769,10 @@ export function PropertyMediaTab({
                               draggedImageId === item.imageId && "opacity-50 scale-95",
                               dragOverImageId === item.imageId && "ring-2 ring-[#2f3d95] ring-offset-2",
                               selectionMode && isSelected && "ring-2 ring-[#2f3d95] ring-offset-2",
+                              item.cover &&
+                                !isVideoMediaUrl(item.imageUrl) &&
+                                !isVideoMediaUrl(item.thumbnailUrl) &&
+                                "ring-2 ring-amber-400 ring-offset-1",
                             )}
                           >
                             {selectionMode && (
@@ -1249,28 +1278,6 @@ function MediaItem({
 
         {showActions ? (
           <>
-            <div className="pointer-events-none absolute inset-0 flex items-center justify-center gap-2 bg-black/0 opacity-0 transition-all group-hover:bg-black/50 group-hover:opacity-100">
-              {onSetCover && !item.cover && !isVideo ? (
-                <button
-                  type="button"
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    onSetCover();
-                  }}
-                  disabled={isProcessing}
-                  className="pointer-events-auto rounded-full bg-yellow-600 p-2 text-white transition-colors hover:bg-yellow-700 disabled:opacity-50"
-                  title="Set as cover"
-                >
-                  <Star className="w-4 h-4" />
-                </button>
-              ) : null}
-              {item.cover && !isVideo ? (
-                <div className="rounded-full bg-yellow-600 p-2 text-white">
-                  <Star className="w-4 h-4 fill-current" />
-                </div>
-              ) : null}
-            </div>
-
             <div className="absolute top-2 right-2 z-20">
               <DropdownMenu open={showMenu} onOpenChange={setShowMenu}>
                 <DropdownMenuTrigger asChild>
@@ -1285,7 +1292,25 @@ function MediaItem({
                     <MoreVertical className="w-4 h-4 text-gray-700" />
                   </button>
                 </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="w-48">
+                <DropdownMenuContent align="end" className="w-52">
+                  {onSetCover && !item.cover && !isVideo ? (
+                    <DropdownMenuItem
+                      onClick={() => {
+                        setShowMenu(false);
+                        onSetCover();
+                      }}
+                      disabled={isProcessing}
+                    >
+                      <ImageIcon className="w-4 h-4 mr-2" />
+                      Set as cover photo
+                    </DropdownMenuItem>
+                  ) : null}
+                  {item.cover && !isVideo ? (
+                    <DropdownMenuItem disabled className="text-slate-500">
+                      <Check className="w-4 h-4 mr-2" />
+                      Current cover photo
+                    </DropdownMenuItem>
+                  ) : null}
                   {onAssignTag ? (
                     <DropdownMenuItem onClick={onAssignTag}>
                       <Tag className="w-4 h-4 mr-2" />
@@ -1316,6 +1341,20 @@ function MediaItem({
           </>
         ) : null}
 
+        {showActions && onSetCover && !item.cover && !isVideo ? (
+          <button
+            type="button"
+            onClick={(event) => {
+              event.stopPropagation();
+              onSetCover();
+            }}
+            disabled={isProcessing}
+            className="absolute bottom-2 left-2 z-20 rounded-md border border-[#2f3d95]/35 bg-white/95 px-2 py-1 text-[10px] font-semibold text-[#2f3d95] shadow-md transition-colors hover:bg-[#eef2ff] disabled:opacity-50"
+          >
+            Set as cover
+          </button>
+        ) : null}
+
         <button
           type="button"
           onClick={openPreview}
@@ -1338,9 +1377,9 @@ function MediaItem({
         ) : null}
 
         {item.cover && !isVideo ? (
-          <div className="absolute bottom-2 left-2 z-10 flex items-center gap-1 rounded-full bg-amber-500 px-2 py-0.5 text-[10px] font-semibold text-white shadow-sm">
-            <Star className="h-3 w-3 fill-current" />
-            Cover
+          <div className="absolute bottom-2 left-2 z-10 flex items-center gap-1 rounded-md bg-[#2f3d95] px-2 py-1 text-[10px] font-semibold text-white shadow-sm">
+            <ImageIcon className="h-3 w-3" />
+            Cover photo
           </div>
         ) : null}
 

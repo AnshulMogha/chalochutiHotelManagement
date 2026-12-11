@@ -65,6 +65,12 @@ export const propertyService = {
     );
     return response.data;
   },
+  setMediaCover: async (hotelId: string, mediaId: number): Promise<null> => {
+    const response = await apiClient.put<ApiSuccessResponse<null>>(
+      API_ENDPOINTS.HOTEL_ADMIN.SET_MEDIA_COVER(hotelId, mediaId),
+    );
+    return response.data;
+  },
   getMedia: async (entityId: string): Promise<MediaResponse[]> => {
     const response = await apiClient.get<ApiSuccessResponse<MediaResponse[]>>(
       API_ENDPOINTS.HOTELS.GET_MEDIA(entityId),

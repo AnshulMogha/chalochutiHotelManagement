@@ -1,10 +1,9 @@
 export interface MediaFile {
   mediaId: number;
-  
   fileUrl: string;
   type: "IMAGE" | "VIDEO";
-  
   tag: string;
+  cover?: boolean;
 }
 export interface  RoomMediaFile {
   mediaId: number;
