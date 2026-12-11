@@ -355,34 +355,34 @@ export default function UserFormPage() {
   }
 
   return (
-    <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-      <div className="mb-6 flex items-start gap-3">
-        <button
+    <div className="mx-auto max-w-5xl px-4 py-3 sm:px-5">
+      <div className="mb-3 flex flex-wrap items-center gap-2">
+        <Button
           type="button"
+          variant="outline"
+          size="sm"
+          className="h-8 gap-1.5 px-2.5 text-xs sm:text-sm"
           onClick={() => navigate(ROUTES.ADMIN.USERS)}
-          className="mt-1 p-2 rounded-lg hover:bg-white/70 text-gray-700 border border-transparent hover:border-gray-200"
-          aria-label="Back"
         >
-          <ArrowLeft className="w-5 h-5" />
-        </button>
-        <div className="flex-1">
-          <h1 className="text-2xl sm:text-3xl font-bold text-gray-900">
-            {statusOnlyEdit
-              ? "Update account status"
-              : isEdit
-                ? "Update user"
-                : "Create user"}
+          <ArrowLeft className="h-3.5 w-3.5" />
+          Back to users
+        </Button>
+        {(isEdit || statusOnlyEdit) && (
+          <h1 className="text-sm font-semibold text-slate-800">
+            {statusOnlyEdit ? "Update account status" : "Update user"}
           </h1>
-          <p className="text-gray-600 text-sm mt-1">
-            {statusOnlyEdit
-              ? "Hotel staff profiles are managed in My Team. You can only change account status here."
-              : "Manage identity, role assignment, and applicable states."}
-          </p>
-        </div>
+        )}
       </div>
 
-      <div className="bg-white rounded-2xl border border-gray-200 shadow-md p-6 sm:p-8">
-        <form onSubmit={onSubmit} className="space-y-6">
+      {statusOnlyEdit ? (
+        <p className="mb-3 text-xs leading-relaxed text-slate-500">
+          Hotel staff profiles are managed in My Team. You can only change account
+          status here.
+        </p>
+      ) : null}
+
+      <div className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm sm:p-5">
+        <form onSubmit={onSubmit} className="space-y-4">
           {apiError && (
             <div className="bg-red-50 border border-red-200 rounded-lg p-3 text-sm text-red-700">
               {apiError}
@@ -391,8 +391,8 @@ export default function UserFormPage() {
 
           {statusOnlyEdit ? (
             <>
-              <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4 sm:p-5">
-                <h2 className="mb-4 flex items-center gap-2 text-sm font-semibold text-slate-800">
+              <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-3.5 sm:p-4">
+                <h2 className="mb-3 flex items-center gap-2 text-sm font-semibold text-slate-800">
                   <span className="inline-flex items-center justify-center rounded-md bg-slate-200 p-1.5 text-slate-700">
                     <UserRound className="h-4 w-4" />
                   </span>
@@ -444,7 +444,7 @@ export default function UserFormPage() {
                 </dl>
               </div>
 
-              <div className="rounded-xl border border-amber-100 bg-amber-50/30 p-4 sm:p-5">
+              <div className="rounded-lg border border-amber-100 bg-amber-50/30 p-3.5 sm:p-4">
                 <Select
                   label="Account Status"
                   value={formData.accountStatus}
@@ -462,14 +462,14 @@ export default function UserFormPage() {
             </>
           ) : (
             <>
-          <div className="rounded-xl border border-indigo-100 bg-indigo-50/30 p-4 sm:p-5">
-            <h2 className="text-sm font-semibold text-indigo-900 mb-4 flex items-center gap-2">
-              <span className="inline-flex items-center justify-center rounded-md bg-indigo-100 text-indigo-700 p-1.5">
-                <UserRound className="w-4 h-4" />
+          <div className="rounded-lg border border-indigo-100 bg-indigo-50/30 p-3.5 sm:p-4">
+            <h2 className="mb-3 flex items-center gap-2 text-sm font-semibold text-indigo-900">
+              <span className="inline-flex items-center justify-center rounded-md bg-indigo-100 p-1.5 text-indigo-700">
+                <UserRound className="h-4 w-4" />
               </span>
               Basic Information
             </h2>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
               <Input
                 label="First Name"
                 value={formData.firstName}
@@ -486,7 +486,7 @@ export default function UserFormPage() {
               />
             </div>
 
-            <div className="mt-4">
+            <div className="space-y-3">
               <Input
                 label="Email"
                 type="email"
@@ -496,9 +496,6 @@ export default function UserFormPage() {
                 required
                 icon={<Mail className="w-4 h-4 text-gray-400" />}
               />
-            </div>
-
-            <div className="mt-4">
               <Input
                 label="Phone Number"
                 type="tel"
@@ -521,11 +518,11 @@ export default function UserFormPage() {
 
           <div
             className={cn(
-              "rounded-xl border border-blue-100 bg-blue-50/30 p-4 sm:p-5",
+              "rounded-lg border border-blue-100 bg-blue-50/30 p-3.5 sm:p-4",
               errors.roles && "border-red-300",
             )}
           >
-            <div className="mb-3 flex items-center justify-between gap-3">
+            <div className="mb-2 flex items-center justify-between gap-3">
               <label className="text-sm font-semibold text-blue-900 flex items-center gap-2">
                 <span className="inline-flex items-center justify-center rounded-md bg-blue-100 text-blue-700 p-1.5">
                   <BadgeCheck className="w-4 h-4" />
@@ -533,8 +530,8 @@ export default function UserFormPage() {
                 Roles
               </label>
             </div>
-            <p className="mb-3 text-xs text-blue-900/80">Select exactly one role.</p>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-2 max-h-56 overflow-y-auto pr-1">
+            <p className="mb-2 text-xs text-blue-900/80">Select exactly one role.</p>
+            <div className="grid max-h-52 grid-cols-1 gap-1.5 overflow-y-auto pr-1 md:grid-cols-2">
               {roleOptions.map((option) => {
                 const checked = formData.roles.includes(option.value);
                 return (
@@ -576,11 +573,11 @@ export default function UserFormPage() {
           {requiresStateMapping && (
             <div
               className={cn(
-                "rounded-xl border border-emerald-100 bg-emerald-50/30 p-4 sm:p-5",
+                "rounded-lg border border-emerald-100 bg-emerald-50/30 p-3.5 sm:p-4",
                 errors.stateIds && "border-red-300",
               )}
             >
-              <div className="mb-3 flex items-center justify-between gap-3">
+              <div className="mb-2 flex items-center justify-between gap-3">
                 <label className="text-sm font-semibold text-emerald-900 flex items-center gap-2">
                   <span className="inline-flex items-center justify-center rounded-md bg-emerald-100 text-emerald-700 p-1.5">
                     <MapPinned className="w-4 h-4" />
@@ -599,7 +596,7 @@ export default function UserFormPage() {
                     : "Select All"}
                 </Button>
               </div>
-              <div className="border border-gray-200 rounded-lg p-3 max-h-60 overflow-y-auto space-y-1.5 bg-gray-50">
+              <div className="max-h-52 space-y-1 overflow-y-auto rounded-lg border border-gray-200 bg-gray-50 p-2.5">
                 {states.map((state) => {
                   const checked = formData.stateIds.includes(state.id);
                   return (
@@ -626,7 +623,7 @@ export default function UserFormPage() {
                   );
                 })}
               </div>
-              <div className="mt-3 flex flex-wrap gap-2">
+              <div className="mt-2 flex flex-wrap gap-1.5">
                 {formData.stateIds.length === 0 ? (
                   <span className="text-xs text-gray-500">No states selected</span>
                 ) : (
@@ -645,7 +642,7 @@ export default function UserFormPage() {
           )}
 
           {isEdit && (
-            <div className="rounded-xl border border-amber-100 bg-amber-50/30 p-4 sm:p-5">
+            <div className="rounded-lg border border-amber-100 bg-amber-50/30 p-3.5 sm:p-4">
               <Select
                 label="Account Status"
                 value={formData.accountStatus}
@@ -663,16 +660,23 @@ export default function UserFormPage() {
             </>
           )}
 
-          <div className="flex items-center justify-end gap-3 pt-5 border-t border-gray-200">
+          <div className="flex items-center justify-end gap-2 border-t border-gray-200 pt-3">
             <Button
               type="button"
               variant="outline"
+              size="sm"
               onClick={() => navigate(ROUTES.ADMIN.USERS)}
-              className="px-5"
+              className="px-4"
             >
               Cancel
             </Button>
-            <Button type="submit" variant="primary" disabled={isSubmitting} className="px-6">
+            <Button
+              type="submit"
+              variant="primary"
+              size="sm"
+              disabled={isSubmitting}
+              className="px-5"
+            >
               {isSubmitting
                 ? "Saving..."
                 : statusOnlyEdit

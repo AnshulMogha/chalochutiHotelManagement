@@ -53,6 +53,7 @@ interface FormFieldLabelProps {
   required?: boolean;
   children: React.ReactNode;
   className?: string;
+  size?: "default" | "compact";
 }
 
 export function FormFieldLabel({
@@ -62,24 +63,33 @@ export function FormFieldLabel({
   required,
   children,
   className,
+  size = "default",
 }: FormFieldLabelProps) {
   const styles = FIELD_ICON_THEMES[theme];
+  const compact = size === "compact";
 
   return (
     <label
       htmlFor={htmlFor}
       className={cn(
-        "mb-1.5 flex items-center gap-2 text-sm font-medium text-gray-700",
+        "flex items-center gap-2 font-medium text-gray-700",
+        compact
+          ? "mb-0.5 text-[11px] text-slate-600"
+          : "mb-1.5 text-sm",
         className,
       )}
     >
       <span
         className={cn(
-          "flex h-6 w-6 shrink-0 items-center justify-center rounded-md ring-1",
+          "flex shrink-0 items-center justify-center rounded-md ring-1",
+          compact ? "h-5 w-5" : "h-6 w-6",
           styles.chip,
         )}
       >
-        <Icon className={cn("h-3.5 w-3.5", styles.icon)} strokeWidth={2.25} />
+        <Icon
+          className={cn(compact ? "h-3 w-3" : "h-3.5 w-3.5", styles.icon)}
+          strokeWidth={2.25}
+        />
       </span>
       <span>
         {children}

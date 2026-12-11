@@ -700,7 +700,15 @@ function canViewAdminPath(user: User | null, pathOnly: string): boolean {
     );
   }
 
-  if (pathOnly === ROUTES.ADMIN.TRAVEL_PARTNERS) {
+  if (
+    pathOnly === ROUTES.ADMIN.TRAVEL_PARTNERS ||
+    pathOnly.startsWith(`${ROUTES.ADMIN.TRAVEL_PARTNERS}/`)
+  ) {
+    if (pathOnly !== ROUTES.ADMIN.TRAVEL_PARTNERS) {
+      return (
+        isZonalManagerSalesRole(user?.roles) || canViewAgentsPath(user)
+      );
+    }
     return isZonalManagerSalesRole(user?.roles);
   }
 

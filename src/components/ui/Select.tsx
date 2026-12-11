@@ -15,6 +15,7 @@ export interface SelectProps extends SelectHTMLAttributes<HTMLSelectElement> {
   icon?: React.ReactNode;
   labelIcon?: LucideIcon;
   labelIconTheme?: FieldIconTheme;
+  labelSize?: "default" | "compact";
 }
 
 export const Select = forwardRef<HTMLSelectElement, SelectProps>(
@@ -28,6 +29,7 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(
       icon,
       labelIcon,
       labelIconTheme,
+      labelSize = "default",
       id,
       required,
       ...props
@@ -44,13 +46,19 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(
               theme={labelIconTheme}
               htmlFor={id}
               required={required}
+              size={labelSize}
             >
               {label}
             </FormFieldLabel>
           ) : (
             <label
               htmlFor={id}
-              className="block text-sm font-medium text-gray-700 mb-1"
+              className={cn(
+                "block font-medium text-gray-700",
+                labelSize === "compact"
+                  ? "mb-0.5 text-[11px] text-slate-600"
+                  : "mb-1 text-sm",
+              )}
             >
               {label}
               {required && <span className="ml-1 text-red-500">*</span>}
@@ -67,11 +75,13 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(
             id={id}
             required={required}
             className={cn(
-              "w-full px-3 py-2 border border-gray-300 rounded-lg relative",
+              "relative w-full appearance-none border bg-white",
+              labelSize === "compact"
+                ? "h-8 rounded-md border-slate-200 px-2.5 py-1 text-sm text-slate-900 shadow-none focus:border-[#2f3d95]/40 focus:ring-2 focus:ring-[#2f3d95]/15"
+                : "rounded-lg border-gray-300 px-3 py-2 focus:border-blue-400 focus:ring-2 focus:ring-blue-500/40",
               icon && "pl-10",
-              "focus:outline-none focus:ring-2 focus:ring-blue-500/40 focus:border-blue-400",
-              "disabled:bg-gray-100 disabled:cursor-not-allowed",
-              "bg-white appearance-none",
+              "focus:outline-none",
+              "disabled:cursor-not-allowed disabled:bg-gray-100",
               error && "border-red-500 focus:ring-red-500/40",
               className,
             )}

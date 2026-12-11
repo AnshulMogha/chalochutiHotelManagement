@@ -159,6 +159,9 @@ const CommissionAndTaxPage = lazy(
 const TravelPartnersPage = lazy(
   () => import("../features/admin/pages/TravelPartnersPage"),
 );
+const TravelPartnerDetailPage = lazy(
+  () => import("../features/admin/pages/TravelPartnerDetailPage"),
+);
 const AgentsListPage = lazy(
   () => import("../features/admin/pages/AgentsListPage"),
 );
@@ -415,6 +418,10 @@ export const routes: RouteObject[] = [
       {
         path: "admin/travel-partners",
         element: <TravelPartnersPage />,
+      },
+      {
+        path: "admin/travel-partners/:partnerId",
+        element: <TravelPartnerDetailPage />,
       },
       {
         path: "agents/create",

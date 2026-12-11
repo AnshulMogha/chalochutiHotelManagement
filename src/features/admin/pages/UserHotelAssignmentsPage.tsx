@@ -221,137 +221,148 @@ function HotelBdPermissionsModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm"
       onClick={(e) =>
         e.target === e.currentTarget && !isSubmitting && onClose()
       }
     >
       <div
-        className="bg-white rounded-2xl shadow-2xl w-full max-w-3xl m-4 max-h-[90vh] overflow-y-auto"
+        className="flex max-h-[min(88vh,36rem)] w-full max-w-2xl flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-2xl"
         onClick={(e) => e.stopPropagation()}
+        role="dialog"
+        aria-labelledby="hotel-bd-permissions-title"
       >
-        <div className="flex items-center justify-between px-6 py-4 border-b border-gray-200 bg-linear-to-r from-blue-50 to-indigo-50">
-          <div className="flex items-center gap-3 min-w-0">
-            <div className="w-10 h-10 rounded-lg bg-indigo-600 flex items-center justify-center shrink-0">
-              <Settings className="w-5 h-5 text-white" />
+        <div className="flex shrink-0 items-start justify-between gap-3 border-b border-slate-100 bg-gradient-to-r from-indigo-50/90 to-slate-50 px-4 py-3">
+          <div className="flex min-w-0 items-start gap-2.5">
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-indigo-600 text-white">
+              <Settings className="h-4 w-4" />
             </div>
             <div className="min-w-0">
-              <h2 className="text-xl font-bold text-gray-900">
-                Hotel BD — user permissions
+              <h2
+                id="hotel-bd-permissions-title"
+                className="text-sm font-semibold text-slate-900"
+              >
+                Hotel BD permissions
               </h2>
-              <p className="text-sm text-gray-600 truncate">{subjectLabel}</p>
+              <p className="truncate text-xs text-slate-600">{subjectLabel}</p>
             </div>
           </div>
           <button
             type="button"
             onClick={() => !isSubmitting && onClose()}
-            className="p-2 hover:bg-gray-100 rounded-lg transition-colors shrink-0"
+            className="shrink-0 rounded-md p-1.5 text-slate-500 transition-colors hover:bg-white/80 hover:text-slate-700"
             aria-label="Close modal"
           >
-            <X className="w-5 h-5 text-gray-600" />
+            <X className="h-4 w-4" />
           </button>
         </div>
 
-        <div className="p-6">
-          {loadWarning && (
-            <div className="mb-4 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+        <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
+          {loadWarning ? (
+            <div className="mb-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
               {loadWarning}
             </div>
-          )}
-          {apiError && (
-            <div className="mb-4 bg-red-50 border border-red-200 rounded-lg p-4 text-sm text-red-700">
+          ) : null}
+          {apiError ? (
+            <div className="mb-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
               {apiError}
             </div>
-          )}
+          ) : null}
 
           {isLoadingPerms ? (
-            <div className="flex justify-center py-12">
+            <div className="flex justify-center py-10">
               <LoadingSpinner />
             </div>
           ) : (
-            <>
-              <div className="space-y-3">
-                {HOTEL_BD_PERMISSION_MODULES.map((mod) => {
-                  const permission = permissions.find(
-                    (p) => p.module === mod.value,
-                  );
-                  const canView = permission?.canView ?? false;
-                  const canEdit = permission?.canEdit ?? false;
-                  // Bookings is view-only for Hotel BD, so no Edit toggle.
-                  const isViewOnlyModule = mod.value === "BOOKINGS";
-                  return (
-                    <div
-                      key={mod.value}
-                      className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 p-4 border border-gray-200 rounded-lg hover:bg-gray-50 transition-colors"
-                    >
-                      <h3 className="font-medium text-gray-900 text-sm sm:text-base">
-                        {mod.label}
-                      </h3>
-                      <div className="flex items-center gap-3 sm:gap-4">
+            <ul className="space-y-1.5">
+              {HOTEL_BD_PERMISSION_MODULES.map((mod) => {
+                const permission = permissions.find(
+                  (p) => p.module === mod.value,
+                );
+                const canView = permission?.canView ?? false;
+                const canEdit = permission?.canEdit ?? false;
+                const isViewOnlyModule = mod.value === "BOOKINGS";
+                return (
+                  <li
+                    key={mod.value}
+                    className="grid grid-cols-1 items-center gap-2 rounded-lg border border-slate-200 bg-slate-50/60 px-3 py-2 sm:grid-cols-[minmax(0,1fr)_auto]"
+                  >
+                    <span className="text-xs font-medium text-slate-800 sm:text-sm">
+                      {mod.label}
+                      {isViewOnlyModule ? (
+                        <span className="ml-1.5 text-[10px] font-normal text-slate-500">
+                          (view only)
+                        </span>
+                      ) : null}
+                    </span>
+                    <div className="flex items-center gap-1.5 sm:justify-end">
+                      <button
+                        type="button"
+                        aria-pressed={canView}
+                        onClick={() => handleToggleView(mod.value)}
+                        className={cn(
+                          "inline-flex h-8 min-w-[5.25rem] items-center justify-center gap-1.5 rounded-md px-2.5 text-xs font-semibold transition-colors",
+                          canView
+                            ? "bg-blue-600 text-white shadow-sm hover:bg-blue-700"
+                            : "border border-slate-200 bg-white text-slate-600 hover:bg-slate-100",
+                        )}
+                      >
+                        {canView ? (
+                          <Eye className="h-3.5 w-3.5" />
+                        ) : (
+                          <EyeOff className="h-3.5 w-3.5" />
+                        )}
+                        {canView ? "View on" : "View off"}
+                      </button>
+                      {!isViewOnlyModule ? (
                         <button
                           type="button"
-                          onClick={() => handleToggleView(mod.value)}
+                          aria-pressed={canEdit}
+                          onClick={() => handleToggleEdit(mod.value)}
+                          disabled={!canView}
                           className={cn(
-                            "flex items-center gap-2 px-3 py-1.5 rounded-md text-sm font-medium transition-colors",
-                            canView
-                              ? "bg-blue-100 text-blue-700 hover:bg-blue-200"
-                              : "bg-gray-100 text-gray-600 hover:bg-gray-200",
+                            "inline-flex h-8 min-w-[5.25rem] items-center justify-center gap-1.5 rounded-md px-2.5 text-xs font-semibold transition-colors",
+                            canEdit
+                              ? "bg-emerald-600 text-white shadow-sm hover:bg-emerald-700"
+                              : "border border-slate-200 bg-white text-slate-600 hover:bg-slate-100",
+                            !canView && "cursor-not-allowed opacity-45",
                           )}
                         >
-                          {canView ? (
-                            <Eye className="w-4 h-4" />
+                          {canEdit ? (
+                            <Unlock className="h-3.5 w-3.5" />
                           ) : (
-                            <EyeOff className="w-4 h-4" />
+                            <Lock className="h-3.5 w-3.5" />
                           )}
-                          View
+                          {canEdit ? "Edit on" : "Edit off"}
                         </button>
-                        {!isViewOnlyModule && (
-                          <button
-                            type="button"
-                            onClick={() => handleToggleEdit(mod.value)}
-                            disabled={!canView}
-                            className={cn(
-                              "flex items-center gap-2 px-3 py-1.5 rounded-md text-sm font-medium transition-colors",
-                              canEdit
-                                ? "bg-green-100 text-green-700 hover:bg-green-200"
-                                : "bg-gray-100 text-gray-600 hover:bg-gray-200",
-                              !canView && "opacity-50 cursor-not-allowed",
-                            )}
-                          >
-                            {canEdit ? (
-                              <Unlock className="w-4 h-4" />
-                            ) : (
-                              <Lock className="w-4 h-4" />
-                            )}
-                            Edit
-                          </button>
-                        )}
-                      </div>
+                      ) : null}
                     </div>
-                  );
-                })}
-              </div>
-            </>
+                  </li>
+                );
+              })}
+            </ul>
           )}
+        </div>
 
-          <div className="flex items-center justify-end gap-3 pt-6 mt-6 border-t border-gray-200">
-            <Button
-              type="button"
-              variant="outline"
-              onClick={onClose}
-              disabled={isSubmitting}
-            >
-              Cancel
-            </Button>
-            <Button
-              type="button"
-              variant="primary"
-              onClick={() => void handleSave()}
-              disabled={isSubmitting || isLoadingPerms}
-            >
-              {isSubmitting ? "Saving..." : "Save permissions"}
-            </Button>
-          </div>
+        <div className="flex shrink-0 items-center justify-end gap-2 border-t border-slate-100 bg-slate-50/80 px-4 py-3">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={onClose}
+            disabled={isSubmitting}
+          >
+            Cancel
+          </Button>
+          <Button
+            type="button"
+            variant="primary"
+            size="sm"
+            onClick={() => void handleSave()}
+            disabled={isSubmitting || isLoadingPerms}
+          >
+            {isSubmitting ? "Saving..." : "Save permissions"}
+          </Button>
         </div>
       </div>
     </div>
@@ -999,46 +1010,43 @@ export default function UserHotelAssignmentsPage() {
     );
   }
 
+  const toolbarBtnClass = "h-8 gap-1.5 px-2.5 text-xs sm:text-sm";
+
   return (
-    <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-      <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-        <div className="flex items-start gap-3">
-          <button
+    <div className="mx-auto max-w-5xl px-4 py-3 sm:px-5">
+      <div className="mb-3 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
             type="button"
+            variant="outline"
+            size="sm"
+            className={toolbarBtnClass}
             onClick={goBack}
-            className="mt-1 p-2 rounded-lg hover:bg-gray-100 text-gray-700"
-            aria-label="Back"
           >
-            <ArrowLeft className="w-5 h-5" />
-          </button>
-          <div>
-            <h1 className="text-2xl sm:text-3xl font-bold text-gray-900">
-              Manage hotels
-            </h1>
-            <div className="mt-2 flex items-center gap-2 text-gray-600">
-              <UserIcon className="w-4 h-4 shrink-0" />
-              <span className="text-sm sm:text-base">{userLabel}</span>
-              <span className="text-gray-400">·</span>
-              <span className="text-sm text-gray-500">ID {userId}</span>
-            </div>
-            <p className="text-gray-600 text-sm mt-1">
-              Hotels this user is assigned to for this account.
-            </p>
-          </div>
+            <ArrowLeft className="h-3.5 w-3.5" />
+            Back
+          </Button>
+          <span className="inline-flex items-center gap-1.5 text-sm font-medium text-slate-800">
+            <UserIcon className="h-3.5 w-3.5 text-slate-500" />
+            {userLabel}
+            <span className="font-normal text-slate-400">·</span>
+            <span className="text-xs font-normal text-slate-500">ID {userId}</span>
+          </span>
         </div>
-        <div className="flex flex-wrap items-center gap-2 shrink-0 self-end sm:self-start">
+        <div className="flex flex-wrap items-center gap-1.5">
           {canResendOwnerCredentials ? (
             <Button
               type="button"
               variant="outline"
-              className="gap-2"
+              size="sm"
+              className={toolbarBtnClass}
               disabled={isResendingCredentials}
               onClick={() => void handleResendOwnerCredentials()}
             >
               {isResendingCredentials ? (
-                <Loader2 className="w-4 h-4 animate-spin" />
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
               ) : (
-                <Send className="w-4 h-4" />
+                <Send className="h-3.5 w-3.5" />
               )}
               Resend credentials
             </Button>
@@ -1047,27 +1055,29 @@ export default function UserHotelAssignmentsPage() {
             <Button
               type="button"
               variant="outline"
-              className="gap-2"
+              size="sm"
+              className={toolbarBtnClass}
               onClick={() => setBdPermModalOpen(true)}
             >
-              <Settings className="w-4 h-4" />
+              <Settings className="h-3.5 w-3.5" />
               User permissions
             </Button>
           )}
           <Button
             type="button"
             variant="primary"
-            className="gap-2"
+            size="sm"
+            className={toolbarBtnClass}
             onClick={() => setAssignModalOpen(true)}
           >
-            <Building2 className="w-4 h-4" />
-            Assign Hotel
+            <Building2 className="h-3.5 w-3.5" />
+            Assign hotel
           </Button>
         </div>
       </div>
 
       {successMessage && (
-        <div className="mb-4 rounded-lg border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-700 flex items-center justify-between">
+        <div className="mb-3 flex items-center justify-between rounded-lg border border-green-200 bg-green-50 px-3 py-2 text-sm text-green-700">
           <span>{successMessage}</span>
           <button
             type="button"
@@ -1081,7 +1091,7 @@ export default function UserHotelAssignmentsPage() {
       )}
 
       {revokeError && (
-        <div className="mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 flex items-center justify-between">
+        <div className="mb-3 flex items-center justify-between rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
           <span>{revokeError}</span>
           <button
             type="button"
@@ -1094,13 +1104,15 @@ export default function UserHotelAssignmentsPage() {
         </div>
       )}
 
-      <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
+      <div className="overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm">
         {assignments.length === 0 ? (
-          <div className="px-6 py-16 text-center text-gray-600">
-            <Building2 className="w-12 h-12 mx-auto text-gray-300 mb-3" />
-            <p className="font-medium text-gray-800">No hotels assigned yet</p>
-            <p className="text-sm mt-1">
-              Use &quot;Assign Hotel&quot; to link this user to a property.
+          <div className="px-4 py-10 text-center text-gray-600">
+            <Building2 className="mx-auto mb-2 h-9 w-9 text-gray-300" />
+            <p className="text-sm font-medium text-gray-800">
+              No hotels assigned yet
+            </p>
+            <p className="mt-0.5 text-xs text-gray-500">
+              Use Assign hotel above to link a property.
             </p>
           </div>
         ) : (
@@ -1108,16 +1120,16 @@ export default function UserHotelAssignmentsPage() {
             <table className="min-w-full divide-y divide-gray-200">
               <thead className="bg-[#2f3d95]">
                 <tr>
-                  <th className="px-6 py-3 text-left text-xs font-semibold text-white uppercase tracking-wide">
+                  <th className="px-4 py-2.5 text-left text-[11px] font-semibold uppercase tracking-wide text-white">
                     Hotel
                   </th>
-                  <th className="px-6 py-3 text-left text-xs font-semibold text-white uppercase tracking-wide">
+                  <th className="px-4 py-2.5 text-left text-[11px] font-semibold uppercase tracking-wide text-white">
                     Code
                   </th>
-                  <th className="px-6 py-3 text-left text-xs font-semibold text-white uppercase tracking-wide">
+                  <th className="px-4 py-2.5 text-left text-[11px] font-semibold uppercase tracking-wide text-white">
                     Role
                   </th>
-                  <th className="px-6 py-3 text-right text-xs font-semibold text-white uppercase tracking-wide">
+                  <th className="px-4 py-2.5 text-right text-[11px] font-semibold uppercase tracking-wide text-white">
                     Actions
                   </th>
                 </tr>
@@ -1128,29 +1140,30 @@ export default function UserHotelAssignmentsPage() {
                     key={assignmentKey(row, index)}
                     className="hover:bg-blue-50/50"
                   >
-                    <td className="px-6 py-4 text-sm font-medium text-gray-900">
+                    <td className="px-4 py-2.5 text-sm font-medium text-gray-900">
                       {String(row.hotelName ?? "—")}
                     </td>
-                    <td className="px-6 py-4 text-sm text-gray-600">
+                    <td className="px-4 py-2.5 text-sm text-gray-600">
                       {String(row.hotelCode ?? "—")}
                     </td>
-                    <td className="px-6 py-4 text-sm text-gray-600">
+                    <td className="px-4 py-2.5 text-sm text-gray-600">
                       {row.role != null && String(row.role).length > 0
                         ? String(row.role)
                         : "—"}
                     </td>
-                    <td className="px-6 py-4 text-right">
+                    <td className="px-4 py-2.5 text-right">
                       <Button
                         type="button"
                         variant="outline"
-                        className="gap-2 text-red-700 border-red-200 hover:bg-red-50"
+                        size="sm"
+                        className="h-8 gap-1.5 border-red-200 text-red-700 hover:bg-red-50"
                         disabled={isRevoking}
                         onClick={() => {
                           setRevokeError(null);
                           setRevokeTarget(row);
                         }}
                       >
-                        <Trash2 className="w-4 h-4" />
+                        <Trash2 className="h-3.5 w-3.5" />
                         Revoke
                       </Button>
                     </td>

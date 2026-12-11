@@ -11,10 +11,12 @@ import {
   Briefcase,
   CheckCircle2,
   Lock,
+  ArrowRight,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
+import { Button } from "@/components/ui";
 import { cn } from "@/lib/utils";
-import type { TravelPartner } from "../pages/TravelPartnersPage";
+import type { TravelPartner } from "../travelPartnerMapping";
 
 export type AgentDetailStep = 1 | 2 | 3;
 
@@ -88,34 +90,48 @@ function Panel({
   description,
   children,
   className,
+  dense,
 }: {
   icon: LucideIcon;
   title: string;
   description?: string;
   children: ReactNode;
   className?: string;
+  dense?: boolean;
 }) {
   return (
     <section
       className={cn(
-        "flex min-h-0 flex-col rounded-2xl border border-slate-200/80 bg-linear-to-b from-slate-50/90 to-white p-3 shadow-sm",
+        "flex min-h-0 flex-col rounded-lg border border-slate-200 bg-slate-50/40",
+        dense ? "p-2.5" : "rounded-2xl border-slate-200/80 bg-linear-to-b from-slate-50/90 to-white p-3 shadow-sm",
         className,
       )}
     >
-      <div className="mb-2.5 flex items-start gap-2.5">
-        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#2f3d95]/10 text-[#2f3d95]">
-          <Icon className="h-3.5 w-3.5" strokeWidth={2.25} />
+      {!dense ? (
+        <div className="mb-2 flex items-start gap-2">
+          <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-[#2f3d95]/10 text-[#2f3d95]">
+            <Icon className="h-3.5 w-3.5" strokeWidth={2.25} />
+          </div>
+          <div className="min-w-0">
+            <h4 className="text-sm font-semibold text-slate-900">{title}</h4>
+            {description ? (
+              <p className="text-[11px] leading-snug text-slate-500">
+                {description}
+              </p>
+            ) : null}
+          </div>
         </div>
-        <div className="min-w-0 pt-0.5">
-          <h4 className="text-sm font-semibold text-slate-900">{title}</h4>
-          {description ? (
-            <p className="text-[11px] leading-snug text-slate-500">
-              {description}
-            </p>
-          ) : null}
-        </div>
+      ) : (
+        <h4 className="mb-1.5 text-xs font-semibold text-slate-700">{title}</h4>
+      )}
+      <div
+        className={cn(
+          "flex min-h-0 flex-1 flex-col",
+          dense ? "gap-2" : "gap-2.5",
+        )}
+      >
+        {children}
       </div>
-      <div className="flex min-h-0 flex-1 flex-col gap-2.5">{children}</div>
     </section>
   );
 }
@@ -204,11 +220,26 @@ function gstTypeLabel(type?: string | null): string {
   return type?.trim() || "—";
 }
 
+function formatAppliedDate(iso?: string) {
+  if (!iso) return "—";
+  return new Date(iso).toLocaleDateString("en-GB", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  });
+}
+
 type Props = {
   partner: TravelPartner;
   step: AgentDetailStep;
   onStepChange: (step: AgentDetailStep) => void;
   formatAgencyTier?: (tier?: string | null) => string;
+  /** `page` — full-width review screen; `embedded` — modal / drawer. */
+  variant?: "page" | "embedded";
+  /** When set with `sequentialTabs`, tabs above this step are not clickable. */
+  maxUnlockedStep?: AgentDetailStep;
+  sequentialTabs?: boolean;
+  onReviewContinue?: () => void;
 };
 
 export function TravelAgentOnboardingDetailView({
@@ -216,41 +247,79 @@ export function TravelAgentOnboardingDetailView({
   step,
   onStepChange,
   formatAgencyTier,
+  variant = "embedded",
+  maxUnlockedStep = 3,
+  sequentialTabs = false,
+  onReviewContinue,
 }: Props) {
+  const isPage = variant === "page";
+  const showReviewContinue =
+    isPage && sequentialTabs && onReviewContinue && step < 3;
   const tierDisplay =
     formatAgencyTier?.(partner.agencyTier) ?? partner.agencyTier ?? "—";
   const isRegistered = partner.gstRegistrationType === "GST_REGISTERED";
   const isUnregistered = partner.gstRegistrationType === "GST_UNREGISTERED";
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+    <div
+      className={cn(
+        "flex flex-col",
+        !isPage && "min-h-0 flex-1 overflow-hidden",
+      )}
+    >
       <nav
-        className="flex shrink-0 flex-wrap gap-1 border-b border-slate-200 bg-slate-50/80 px-4 py-2"
+        className={cn(
+          "shrink-0",
+          isPage
+            ? "mb-2 flex gap-1 rounded-lg border border-slate-200 bg-slate-100 p-0.5"
+            : "flex flex-wrap gap-1 border-b border-slate-200 bg-slate-50/80 px-4 py-2",
+        )}
         aria-label="Application steps"
       >
         {DETAIL_STEPS.map((s) => {
           const Icon = s.icon;
           const active = step === s.id;
           const done = step > s.id;
+          const tabLocked =
+            sequentialTabs && isPage && s.id > maxUnlockedStep;
           return (
             <button
               key={s.id}
               type="button"
+              disabled={tabLocked}
               onClick={() => onStepChange(s.id)}
               className={cn(
-                "inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors",
-                active && "border-[#2f3d95] bg-[#2f3d95] text-white shadow-sm",
-                done &&
+                "inline-flex flex-1 items-center justify-center gap-1 font-medium transition-colors",
+                isPage
+                  ? "rounded-md px-2 py-1.5 text-xs"
+                  : "rounded-full border px-2.5 py-1 text-[11px]",
+                tabLocked &&
+                  "cursor-not-allowed text-slate-400 opacity-60 hover:text-slate-400",
+                isPage &&
+                  !tabLocked &&
+                  active
+                  ? "bg-white text-[#2f3d95] shadow-sm"
+                  : null,
+                isPage &&
+                  !tabLocked &&
+                  !active &&
+                  "text-slate-600 hover:text-slate-900",
+                !isPage &&
+                  active &&
+                  "border-[#2f3d95] bg-[#2f3d95] text-white shadow-sm",
+                !isPage &&
+                  done &&
                   !active &&
                   "border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100",
-                !active &&
+                !isPage &&
+                  !active &&
                   !done &&
-                  "border-slate-200 bg-white text-slate-500 hover:bg-slate-50",
+                  "border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100",
               )}
             >
-              {done ? (
+              {done && !isPage ? (
                 <CheckCircle2 className="h-3 w-3" />
-              ) : (
+              ) : isPage ? null : (
                 <Icon className="h-3 w-3" />
               )}
               {s.label}
@@ -261,55 +330,89 @@ export function TravelAgentOnboardingDetailView({
 
       <div
         className={cn(
-          "min-h-0 flex-1 px-4 py-3 sm:px-5",
-          step === 2 ? "overflow-hidden" : "overflow-y-auto",
+          isPage ? "pb-4" : "px-4 py-4 sm:px-6 sm:py-5",
+          !isPage && "min-h-0 flex-1",
+          !isPage && (step === 2 ? "overflow-hidden" : "overflow-y-auto"),
         )}
       >
         {step === 1 && (
-          <div className="mx-auto max-w-2xl">
-            <StepHeader
-              icon={User}
-              title="Personal details"
-              subtitle="Contact person for this travel agent application."
-              stepNum={1}
-            />
-            <Panel
-              icon={User}
-              title="Contact"
-              description="Name, email, and mobile used for this agent."
-            >
-              <div className="grid grid-cols-2 gap-3">
-                <Field label="Title" value={partner.title} />
-                <Field label="Full name" value={partner.name} />
-                <Field
-                  label="Email"
-                  value={partner.email}
-                  className="col-span-2"
+          <div className={cn(isPage ? "" : "mx-auto max-w-2xl")}>
+            {!isPage ? (
+              <>
+                <StepHeader
+                  icon={User}
+                  title="Personal details"
+                  subtitle="Contact person for this travel agent application."
+                  stepNum={1}
                 />
+                <Panel
+                  icon={User}
+                  title="Contact"
+                  description="Name, email, and mobile used for this agent."
+                >
+                  <div className="grid grid-cols-2 gap-3">
+                    <Field label="Title" value={partner.title} />
+                    <Field label="Full name" value={partner.name} />
+                    <Field
+                      label="Email"
+                      value={partner.email}
+                      className="col-span-2"
+                    />
+                    <Field
+                      label="Mobile"
+                      value={partner.mobile ? `+91 ${partner.mobile}` : null}
+                    />
+                    <Field label="Onboarded by" value={partner.onboardedBy} />
+                  </div>
+                </Panel>
+              </>
+            ) : (
+              <div className="grid grid-cols-2 gap-x-4 gap-y-2 sm:grid-cols-3">
                 <Field
                   label="Mobile"
                   value={partner.mobile ? `+91 ${partner.mobile}` : null}
                 />
                 <Field label="Onboarded by" value={partner.onboardedBy} />
+                <Field
+                  label="Applied"
+                  value={formatAppliedDate(partner.appliedAt)}
+                />
+                {partner.remarks ? (
+                  <Field
+                    label="Remarks"
+                    value={partner.remarks}
+                    className="col-span-2 sm:col-span-3"
+                  />
+                ) : null}
               </div>
-            </Panel>
+            )}
           </div>
         )}
 
         {step === 2 && (
           <div className="flex h-full min-h-0 flex-col">
-            <StepHeader
-              icon={Building2}
-              title="Agency & GST"
-              subtitle="Legal identity, tax registration, and business addresses."
-              stepNum={2}
-              compact
-            />
-            <div className="grid min-h-0 flex-1 gap-3 overflow-y-auto lg:grid-cols-2">
+            {!isPage ? (
+              <StepHeader
+                icon={Building2}
+                title="Agency & GST"
+                subtitle="Legal identity, tax registration, and business addresses."
+                stepNum={2}
+                compact
+              />
+            ) : null}
+            <div
+              className={cn(
+                "grid min-h-0 flex-1 gap-2 overflow-y-auto lg:grid-cols-2",
+                isPage && "gap-2",
+              )}
+            >
               <Panel
                 icon={IdCard}
                 title="Identity & tax"
-                description="Legal name, trade name, and GST credentials."
+                description={
+                  isPage ? undefined : "Legal name, trade name, and GST credentials."
+                }
+                dense={isPage}
               >
                 <div className="inline-flex w-fit rounded-lg border border-slate-200 bg-slate-100/80 p-0.5">
                   <span className="rounded-md bg-white px-2.5 py-1 text-[11px] font-semibold text-[#2f3d95] shadow-sm">
@@ -362,7 +465,8 @@ export function TravelAgentOnboardingDetailView({
               <Panel
                 icon={MapPin}
                 title="Addresses"
-                description="Registered location used for state scope."
+                description={isPage ? undefined : "Registered location used for state scope."}
+                dense={isPage}
               >
                 <Field
                   label="Registered address"
@@ -383,7 +487,7 @@ export function TravelAgentOnboardingDetailView({
                     label="Operational address"
                     value={partner.operationalAddress}
                   />
-                ) : (
+                ) : isPage ? null : (
                   <p className="rounded-lg border border-emerald-100 bg-emerald-50/70 px-2.5 py-2 text-[11px] text-emerald-800">
                     Operational location uses the registered address.
                   </p>
@@ -394,19 +498,32 @@ export function TravelAgentOnboardingDetailView({
         )}
 
         {step === 3 && (
-          <div className="mx-auto max-w-3xl space-y-3">
-            <StepHeader
-              icon={Landmark}
-              title="Bank & review"
-              subtitle="Settlement account, document proof, and summary."
-              stepNum={3}
-            />
-            <section className="rounded-xl border border-indigo-100 bg-indigo-50/40 p-4">
-              <h3 className="mb-3 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-indigo-800">
-                <Landmark className="h-3.5 w-3.5" />
-                Bank details
-              </h3>
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div className={cn(isPage ? "" : "mx-auto max-w-3xl space-y-3")}>
+            {!isPage ? (
+              <StepHeader
+                icon={Landmark}
+                title="Bank & review"
+                subtitle="Settlement account, document proof, and summary."
+                stepNum={3}
+              />
+            ) : null}
+            <section
+              className={cn(
+                "rounded-lg border border-slate-200 bg-slate-50/40",
+                isPage ? "p-2.5" : "rounded-xl border-indigo-100 bg-indigo-50/40 p-4",
+              )}
+            >
+              {!isPage ? (
+                <h3 className="mb-3 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-indigo-800">
+                  <Landmark className="h-3.5 w-3.5" />
+                  Bank details
+                </h3>
+              ) : (
+                <h3 className="mb-1.5 text-xs font-semibold text-slate-700">
+                  Bank details
+                </h3>
+              )}
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                 <Field
                   label="Account holder"
                   value={partner.accountHolderName || partner.legalName}
@@ -433,66 +550,85 @@ export function TravelAgentOnboardingDetailView({
               </div>
             </section>
 
-            <section className="rounded-xl border border-slate-200 bg-slate-50/60 p-4">
-              <h3 className="mb-3 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-slate-600">
-                <FileText className="h-3.5 w-3.5" />
-                Review
-              </h3>
-              <div className="grid gap-3 text-xs text-slate-600 sm:grid-cols-3">
-                <div>
-                  <p className="mb-1 flex items-center gap-1 font-semibold text-slate-800">
-                    <Mail className="h-3 w-3" />
-                    Personal
-                  </p>
-                  <p>
-                    {partner.title ? `${partner.title} ` : ""}
-                    {partner.name || "—"}
-                  </p>
-                  <p>{partner.email || "—"}</p>
-                  <p>{partner.mobile ? `+91 ${partner.mobile}` : "—"}</p>
+            {!isPage ? (
+              <section className="rounded-xl border border-slate-200 bg-slate-50/60 p-4">
+                <h3 className="mb-3 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-slate-600">
+                  <FileText className="h-3.5 w-3.5" />
+                  Review
+                </h3>
+                <div className="grid gap-3 text-xs text-slate-600 sm:grid-cols-3">
+                  <div>
+                    <p className="mb-1 flex items-center gap-1 font-semibold text-slate-800">
+                      <Mail className="h-3 w-3" />
+                      Personal
+                    </p>
+                    <p>
+                      {partner.title ? `${partner.title} ` : ""}
+                      {partner.name || "—"}
+                    </p>
+                    <p>{partner.email || "—"}</p>
+                    <p>{partner.mobile ? `+91 ${partner.mobile}` : "—"}</p>
+                  </div>
+                  <div>
+                    <p className="mb-1 flex items-center gap-1 font-semibold text-slate-800">
+                      <Briefcase className="h-3 w-3" />
+                      Agency / GST
+                    </p>
+                    <p>{gstTypeLabel(partner.gstRegistrationType)}</p>
+                    <p>Legal: {partner.legalName || "—"}</p>
+                    <p>Trade: {partner.agencyNumber || "—"}</p>
+                    <p>
+                      {isRegistered || partner.gstNumber
+                        ? `GSTIN: ${partner.gstNumber || "—"}`
+                        : `PAN: ${partner.panNumber || "—"}`}
+                    </p>
+                    <p>
+                      Docs:{" "}
+                      {partner.gstDocumentUrl
+                        ? "GST uploaded"
+                        : partner.panCardFileUrl
+                          ? "PAN uploaded"
+                          : "—"}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="mb-1 flex items-center gap-1 font-semibold text-slate-800">
+                      <Hash className="h-3 w-3" />
+                      Bank
+                    </p>
+                    <p>
+                      Holder:{" "}
+                      {partner.accountHolderName || partner.legalName || "—"}
+                    </p>
+                    <p>A/C: {partner.accountNumber || "—"}</p>
+                    <p>IFSC: {partner.ifsc || "—"}</p>
+                    <p>
+                      Cheque:{" "}
+                      {partner.cancelledChequeDocumentUrl
+                        ? "Uploaded"
+                        : "Missing"}
+                    </p>
+                  </div>
                 </div>
-                <div>
-                  <p className="mb-1 flex items-center gap-1 font-semibold text-slate-800">
-                    <Briefcase className="h-3 w-3" />
-                    Agency / GST
-                  </p>
-                  <p>{gstTypeLabel(partner.gstRegistrationType)}</p>
-                  <p>Legal: {partner.legalName || "—"}</p>
-                  <p>Trade: {partner.agencyNumber || "—"}</p>
-                  <p>
-                    {isRegistered || partner.gstNumber
-                      ? `GSTIN: ${partner.gstNumber || "—"}`
-                      : `PAN: ${partner.panNumber || "—"}`}
-                  </p>
-                  <p>
-                    Docs:{" "}
-                    {partner.gstDocumentUrl
-                      ? "GST uploaded"
-                      : partner.panCardFileUrl
-                        ? "PAN uploaded"
-                        : "—"}
-                  </p>
-                </div>
-                <div>
-                  <p className="mb-1 flex items-center gap-1 font-semibold text-slate-800">
-                    <Hash className="h-3 w-3" />
-                    Bank
-                  </p>
-                  <p>
-                    Holder:{" "}
-                    {partner.accountHolderName || partner.legalName || "—"}
-                  </p>
-                  <p>A/C: {partner.accountNumber || "—"}</p>
-                  <p>IFSC: {partner.ifsc || "—"}</p>
-                  <p>
-                    Cheque:{" "}
-                    {partner.cancelledChequeDocumentUrl ? "Uploaded" : "Missing"}
-                  </p>
-                </div>
-              </div>
-            </section>
+              </section>
+            ) : null}
           </div>
         )}
+
+        {showReviewContinue ? (
+          <div className="mt-3 flex justify-end border-t border-slate-100 pt-3">
+            <Button
+              type="button"
+              variant="primary"
+              size="sm"
+              className="gap-1.5"
+              onClick={onReviewContinue}
+            >
+              Continue
+              <ArrowRight className="h-3.5 w-3.5" />
+            </Button>
+          </div>
+        ) : null}
       </div>
     </div>
   );

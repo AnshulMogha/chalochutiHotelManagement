@@ -1,14 +1,11 @@
 import { useState, useEffect, useCallback } from "react";
+import { useNavigate } from "react-router";
+import { ROUTES } from "@/constants";
 import { Button, DataTable, formatListCount } from "@/components/ui";
 import { ExportButton } from "@/components/ui/ExportButton";
 import type { GridColDef } from "@mui/x-data-grid";
-import { ApproveRejectModal } from "../components/ApproveRejectModal";
 import { adminService } from "../services/adminService";
-import type {
-  AgencyTier,
-  TravelAgentOnboardingListItem,
-  TravelAgentOnboardingItem,
-} from "../services/adminService";
+import type { AgencyTier } from "../services/adminService";
 import { useAuth } from "@/hooks/useAuth";
 import {
   isSalesManagerRole,
@@ -16,8 +13,6 @@ import {
   isZonalManagerSalesRole,
 } from "@/constants/roles";
 import {
-  X,
-  User,
   Clock,
   CheckCircle,
   XCircle,
@@ -52,12 +47,17 @@ import {
   travelPartnerTableGridSx,
 } from "../components/travelPartnerTableUi";
 import {
-  TravelAgentOnboardingDetailView,
-  type AgentDetailStep,
-} from "../components/TravelAgentOnboardingDetailView";
+  mapListItemToPartner,
+  type TravelPartner,
+  type TravelPartnerRowStatus,
+  type TravelPartnerStatus,
+} from "../travelPartnerMapping";
 
-export type TravelPartnerStatus = "ALL" | "PENDING" | "APPROVED" | "REJECTED";
-export type TravelPartnerRowStatus = Exclude<TravelPartnerStatus, "ALL">;
+export type {
+  TravelPartner,
+  TravelPartnerRowStatus,
+  TravelPartnerStatus,
+} from "../travelPartnerMapping";
 
 type PartnerListFilters = {
   email: string;
@@ -79,42 +79,6 @@ const DEFAULT_PARTNER_FILTERS: PartnerListFilters = {
   createdAtTo: "",
 };
 
-export interface TravelPartner {
-  id: string;
-  status: TravelPartnerRowStatus;
-  appliedAt: string;
-  // From list API: fullName -> name, agencyName -> agencyNumber, createdAt -> appliedAt
-  title: string;
-  name: string;
-  email: string;
-  agencyNumber: string;
-  agencyTier?: AgencyTier;
-  onboardedBy?: string | null;
-  onboardedByUserId?: number | null;
-  panNumber?: string;
-  panCardFileUrl?: string;
-  mobile?: string;
-  legalName?: string;
-  gstRegistrationType?: string;
-  gstNumber?: string;
-  gstDocumentUrl?: string;
-  businessAddress?: string;
-  city?: string;
-  state?: string;
-  pincode?: string;
-  operationalAddressSameAsRegistered?: boolean;
-  operationalAddress?: string;
-  accountHolderName?: string;
-  accountNumber?: string;
-  ifsc?: string;
-  bankName?: string;
-  cancelledChequeDocumentUrl?: string;
-  agreementAccepted?: boolean;
-  agreementVersion?: string;
-  reviewedAt?: string;
-  remarks?: string;
-}
-
 const AGENCY_TIER_OPTIONS: Array<{ value: AgencyTier; label: string }> = [
   { value: "DIAMOND", label: "Diamond" },
   { value: "PLATINUM", label: "Platinum" },
@@ -122,66 +86,6 @@ const AGENCY_TIER_OPTIONS: Array<{ value: AgencyTier; label: string }> = [
   { value: "SILVER", label: "Silver" },
   { value: "BRONZE", label: "Bronze" },
 ];
-
-function mapListItemToPartner(
-  item: TravelAgentOnboardingListItem,
-): TravelPartner {
-  return {
-    id: String(item.id),
-    status: item.status,
-    appliedAt: item.createdAt,
-    title: "",
-    name: item.fullName,
-    email: item.email,
-    agencyNumber: item.agencyName,
-    agencyTier: item.agencyTier,
-    onboardedBy: item.onboardedBy ?? null,
-    onboardedByUserId: item.onboardedByUserId ?? null,
-    reviewedAt: item.reviewedAt ?? undefined,
-    remarks: item.rejectionRemarks ?? undefined,
-  };
-}
-
-/** Maps get-by-id API response (TravelAgentOnboardingItem) to UI TravelPartner */
-function mapOnboardingToPartner(
-  item: TravelAgentOnboardingItem,
-): TravelPartner {
-  return {
-    id: String(item.id),
-    status: item.status,
-    appliedAt: item.createdAt,
-    title: item.title ?? "",
-    name: item.fullName,
-    email: item.email,
-    agencyNumber: item.agencyName,
-    agencyTier: item.agencyTier,
-    onboardedBy: item.onboardedBy ?? null,
-    onboardedByUserId: item.onboardedByUserId ?? null,
-    panNumber: item.panNumber,
-    panCardFileUrl: item.panCardDocumentUrl,
-    mobile: item.mobile ?? undefined,
-    legalName: item.legalName ?? undefined,
-    gstRegistrationType: item.gstRegistrationType ?? undefined,
-    gstNumber: item.gstNumber,
-    gstDocumentUrl: item.gstDocumentUrl ?? undefined,
-    businessAddress: item.businessAddress,
-    city: item.city,
-    state: item.state,
-    pincode: item.pinCode,
-    operationalAddressSameAsRegistered:
-      item.operationalAddressSameAsRegistered,
-    operationalAddress: item.operationalAddress ?? undefined,
-    accountHolderName: item.accountHolderName,
-    accountNumber: item.accountNumber,
-    ifsc: item.ifscCode,
-    bankName: item.bankName,
-    cancelledChequeDocumentUrl: item.cancelledChequeDocumentUrl ?? undefined,
-    agreementAccepted: item.agreementAccepted,
-    agreementVersion: item.agreementVersion ?? undefined,
-    reviewedAt: item.reviewedAt ?? undefined,
-    remarks: item.rejectionRemarks ?? undefined,
-  };
-}
 
 const PARTNER_TABS: Array<{
   value: TravelPartnerStatus;
@@ -253,20 +157,13 @@ function formatAgencyTier(tier?: AgencyTier) {
 }
 
 export default function TravelPartnersPage() {
+  const navigate = useNavigate();
   const { user } = useAuth();
   const { toast, showToast, hideToast } = useToast();
   const [partners, setPartners] = useState<TravelPartner[]>([]);
   const [activeTab, setActiveTab] = useState<TravelPartnerStatus>("PENDING");
-  const [selectedPartner, setSelectedPartner] = useState<TravelPartner | null>(
-    null,
-  );
-  const [showApproveModal, setShowApproveModal] = useState(false);
-  const [showRejectModal, setShowRejectModal] = useState(false);
-  const [isProcessing, setIsProcessing] = useState(false);
-  const [detailStep, setDetailStep] = useState<AgentDetailStep>(1);
   const [loading, setLoading] = useState(true);
   const [listError, setListError] = useState<string | null>(null);
-  const [detailLoading, setDetailLoading] = useState(false);
   const [showTierModal, setShowTierModal] = useState(false);
   const [tierUpdating, setTierUpdating] = useState(false);
   const [tierTargetPartner, setTierTargetPartner] = useState<TravelPartner | null>(
@@ -299,10 +196,6 @@ export default function TravelPartnersPage() {
       isSalesManagerRole(user?.roles) ||
       isZonalSales,
   );
-  const showApproveRejectActions =
-    selectedPartner?.status === "PENDING" &&
-    (!isZonalSales || detailStep === 3);
-
   const activeFilterCount =
     (appliedFilters.email ? 1 : 0) +
     (appliedFilters.name ? 1 : 0) +
@@ -494,55 +387,18 @@ export default function TravelPartnersPage() {
     fetchPartners();
   }, [fetchPartners]);
 
-  const openPartnerDetail = useCallback(async (partner: TravelPartner) => {
-    setSelectedPartner(partner);
-    setDetailStep(1);
-    setDetailLoading(true);
-    try {
-      const item = await adminService.getTravelAgentOnboardingById(partner.id);
-      const mapped = mapOnboardingToPartner(item);
-      setSelectedPartner({
-        ...mapped,
-        onboardedBy: mapped.onboardedBy ?? partner.onboardedBy ?? null,
-        onboardedByUserId:
-          mapped.onboardedByUserId ?? partner.onboardedByUserId ?? null,
+  const openPartnerDetail = useCallback(
+    (partner: TravelPartner) => {
+      navigate(ROUTES.ADMIN.TRAVEL_PARTNER_DETAIL(partner.id), {
+        state: {
+          returnTo: ROUTES.ADMIN.TRAVEL_PARTNERS,
+          fromTab: activeTab,
+          listPartner: partner,
+        },
       });
-    } catch {
-      // Keep showing list item if fetch by id fails
-    } finally {
-      setDetailLoading(false);
-    }
-  }, []);
-
-  const handleApprove = async (remarks: string) => {
-    if (!selectedPartner) return;
-    setIsProcessing(true);
-    try {
-      await adminService.approveTravelAgentOnboarding(selectedPartner.id, {
-        remarks,
-      });
-      await fetchPartners();
-      setShowApproveModal(false);
-      setSelectedPartner(null);
-    } finally {
-      setIsProcessing(false);
-    }
-  };
-
-  const handleReject = async (remarks: string) => {
-    if (!selectedPartner) return;
-    setIsProcessing(true);
-    try {
-      await adminService.rejectTravelAgentOnboarding(selectedPartner.id, {
-        remarks,
-      });
-      await fetchPartners();
-      setShowRejectModal(false);
-      setSelectedPartner(null);
-    } finally {
-      setIsProcessing(false);
-    }
-  };
+    },
+    [activeTab, navigate],
+  );
 
   const openTierModal = useCallback((partner: TravelPartner) => {
     setTierTargetPartner(partner);
@@ -558,11 +414,6 @@ export default function TravelPartnersPage() {
         agencyTier: selectedTier,
       });
       await fetchPartners();
-      if (selectedPartner?.id === tierTargetPartner.id) {
-        setSelectedPartner((prev) =>
-          prev ? { ...prev, agencyTier: selectedTier } : prev,
-        );
-      }
       setShowTierModal(false);
       setTierTargetPartner(null);
     } finally {
@@ -996,151 +847,6 @@ export default function TravelPartnersPage() {
         />
       </ReportFilterDrawer>
 
-      {/* Detail Modal */}
-      {selectedPartner && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4"
-          onClick={() => setSelectedPartner(null)}
-        >
-          <div
-            className="bg-white rounded-2xl shadow-2xl w-full max-w-5xl max-h-[90vh] flex flex-col overflow-hidden"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div
-              className={cn(
-                "flex items-center justify-between px-6 py-4 border-b shrink-0 border-l-4",
-                selectedPartner.status === "PENDING" &&
-                  "bg-amber-100 border-l-amber-600 border-gray-200",
-                selectedPartner.status === "APPROVED" &&
-                  "bg-emerald-100 border-l-emerald-700 border-gray-200",
-                selectedPartner.status === "REJECTED" &&
-                  "bg-rose-100 border-l-rose-700 border-gray-200",
-              )}
-            >
-              <div className="flex items-center gap-3">
-                <div
-                  className={cn(
-                    "flex h-10 w-10 items-center justify-center rounded-xl",
-                    selectedPartner.status === "PENDING" &&
-                      "bg-amber-200 text-amber-800",
-                    selectedPartner.status === "APPROVED" &&
-                      "bg-emerald-200 text-emerald-800",
-                    selectedPartner.status === "REJECTED" &&
-                      "bg-rose-200 text-rose-800",
-                  )}
-                >
-                  <User className="h-5 w-5" />
-                </div>
-                <div>
-                  <h2 className="text-lg font-semibold text-gray-900">
-                    {selectedPartner.title ? `${selectedPartner.title} ` : ""}
-                    {selectedPartner.name}
-                  </h2>
-                  <span
-                    className={cn(
-                      "inline-flex items-center gap-1 mt-0.5 text-xs font-medium rounded-full px-2 py-0.5",
-                      statusBadgeClass[selectedPartner.status],
-                    )}
-                  >
-                    {(() => {
-                      const tab = PARTNER_TABS.find(
-                        (t) => t.value === selectedPartner.status,
-                      );
-                      const Icon = tab?.icon ?? Clock;
-                      return (
-                        <>
-                          <Icon className="h-3 w-3" />
-                          {tab?.label ?? selectedPartner.status}
-                        </>
-                      );
-                    })()}
-                  </span>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setSelectedPartner(null)}
-                className="p-2 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-lg transition-colors"
-                aria-label="Close"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-
-            {detailLoading ? (
-              <div className="flex flex-1 flex-col items-center justify-center py-12">
-                <Loader2 className="mb-3 h-8 w-8 animate-spin text-[#2f3d95]" />
-                <p className="text-sm text-gray-500">Loading details…</p>
-              </div>
-            ) : (
-              <TravelAgentOnboardingDetailView
-                partner={selectedPartner}
-                step={detailStep}
-                onStepChange={setDetailStep}
-                formatAgencyTier={formatAgencyTier}
-              />
-            )}
-
-            {(showApproveRejectActions || selectedPartner.status === "PENDING") && (
-              <div className="flex items-center justify-end gap-3 px-6 py-4 border-t border-gray-200 bg-gray-50 shrink-0">
-                <Button
-                  variant="outline"
-                  onClick={() => setSelectedPartner(null)}
-                >
-                  Close
-                </Button>
-                {showApproveRejectActions && (
-                  <>
-                    <Button
-                      variant="danger"
-                      onClick={() => setShowRejectModal(true)}
-                      className="gap-2 bg-rose-700 hover:bg-rose-800 text-white border-0"
-                    >
-                      <XCircle className="h-4 w-4" />
-                      Reject
-                    </Button>
-                    <Button
-                      variant="primary"
-                      onClick={() => setShowApproveModal(true)}
-                      className="gap-2 bg-emerald-700 hover:bg-emerald-800 text-white border-0"
-                    >
-                      <CheckCircle className="h-4 w-4" />
-                      Approve
-                    </Button>
-                  </>
-                )}
-              </div>
-            )}
-            {selectedPartner.status !== "PENDING" && (
-              <div className="flex items-center justify-end px-6 py-4 border-t border-gray-200 bg-gray-50 shrink-0">
-                <Button
-                  variant="outline"
-                  onClick={() => setSelectedPartner(null)}
-                >
-                  Close
-                </Button>
-              </div>
-            )}
-          </div>
-        </div>
-      )}
-
-      <ApproveRejectModal
-        isOpen={showApproveModal}
-        onClose={() => setShowApproveModal(false)}
-        onConfirm={handleApprove}
-        type="approve"
-        isLoading={isProcessing}
-        title="Approve Partner"
-      />
-      <ApproveRejectModal
-        isOpen={showRejectModal}
-        onClose={() => setShowRejectModal(false)}
-        onConfirm={handleReject}
-        type="reject"
-        isLoading={isProcessing}
-        title="Reject Partner"
-      />
       {showTierModal && tierTargetPartner && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm px-4">
           <div className="w-full max-w-md rounded-2xl bg-white shadow-2xl border border-emerald-200 overflow-hidden">

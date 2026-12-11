@@ -62,6 +62,8 @@ export const ROUTES = {
     COMMISSION_AND_TAX: "/admin/commission-tax",
     DOCUMENT_REVIEW: "/admin/document-review",
     TRAVEL_PARTNERS: "/admin/travel-partners",
+    TRAVEL_PARTNER_DETAIL: (partnerId: string | number) =>
+      `/admin/travel-partners/${partnerId}`,
     TRANSPORT: siblingPortalUrl(TRANSPORT_PORTAL_BASE, "/transferManagement"),
     TRANSPORT_NET_EARNINGS: siblingPortalUrl(
       TRANSPORT_PORTAL_BASE,
