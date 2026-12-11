@@ -34,6 +34,7 @@ import {
 import { hotelBdDashboardReportService } from "../services/hotelBdDashboardReportService";
 import {
   hotelBdPipelineReportService,
+  type HotelBdPipelineReportParams,
   type HotelBdPipelineReportResponse,
   type HotelBdPipelineRow,
   type HotelBdPipelineSort,
@@ -330,20 +331,23 @@ export default function HotelBdPipelineReportPage() {
     void loadReport({ ...DEFAULT_DRAFT, page: 0 });
   };
 
+  const buildExportParams = (): HotelBdPipelineReportParams => ({
+    status,
+    search: search.trim() || undefined,
+    city: city.trim() || undefined,
+    state: stateFilter.trim() || undefined,
+    sort,
+    direction,
+    bdUserId: bdUserId.length ? bdUserId.join(",") : undefined,
+  });
+
   const handleExport = async () => {
+    if (exporting) return;
     setExporting(true);
     setExportStatus("QUEUED");
     try {
       await hotelBdPipelineReportService.exportReport(
-        {
-          status,
-          search: search.trim() || undefined,
-          city: city.trim() || undefined,
-          state: stateFilter.trim() || undefined,
-          sort,
-          direction,
-          bdUserId: bdUserId.length ? bdUserId.join(",") : undefined,
-        },
+        buildExportParams(),
         "EXCEL",
         setExportStatus,
       );
@@ -582,7 +586,12 @@ export default function HotelBdPipelineReportPage() {
 
   return (
     <div className="mx-auto max-w-[1400px] px-3 py-4 sm:px-4">
-      <Toast toast={toast} onClose={hideToast} />
+      <Toast
+        message={toast.message}
+        type={toast.type}
+        isVisible={toast.isVisible}
+        onClose={hideToast}
+      />
 
       <ReportPageHeader
         icon={GitBranch}
@@ -601,7 +610,7 @@ export default function HotelBdPipelineReportPage() {
             <DownloadToolbarButton
               onClick={() => void handleExport()}
               busy={exporting}
-              disabled={loading}
+              disabled={exporting}
               tooltip={
                 exportStatus
                   ? exportStatusLabel(exportStatus)
@@ -669,7 +678,6 @@ export default function HotelBdPipelineReportPage() {
         onPaginationModelChange={(model) => {
           if (model.page !== page) {
             setPage(model.page);
-            void loadReport({ page: model.page });
           }
         }}
         pageSizeOptions={[PAGE_SIZE]}
