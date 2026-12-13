@@ -34,7 +34,7 @@ export function MediaGrid({
   }
 
   return (
-    <div className="grid grid-cols-2 items-start md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4">
+    <div className="grid grid-cols-2 items-start gap-3 md:grid-cols-3 lg:grid-cols-4">
       {media.map((item) => (
         <MediaItem
           key={item.mediaId}
@@ -49,4 +49,3 @@ export function MediaGrid({
     </div>
   );
 }
-

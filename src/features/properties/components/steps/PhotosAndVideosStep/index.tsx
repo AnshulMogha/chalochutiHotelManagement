@@ -12,6 +12,7 @@ import { SingleMediaTagModal } from "./SingleMediaTagModal";
 import type { MediaFile, MediaTag, ActiveTab, RoomMediaFile } from "./types";
 import { MAX_FILES_PER_UPLOAD } from "./constants";
 import type { MediaResponse } from "@/features/properties/services/api.types";
+import { Toast, useToast } from "@/components/ui/Toast";
 
 function mapToHotelMediaFile(item: MediaResponse): MediaFile {
   return {
@@ -31,6 +32,7 @@ function filterHotelMediaItems(items: MediaResponse[]): MediaFile[] {
 
 export function PhotosAndVideosStep() {
   const { readOnly } = useOutletContext<{ readOnly?: boolean }>();
+  const { toast, showToast, hideToast } = useToast();
   const { formDataState } = useFormContext();
   const [searchParams] = useSearchParams();
   const hotelId = searchParams.get("draftId");
@@ -474,9 +476,10 @@ export function PhotosAndVideosStep() {
         mediaId,
       );
       await refreshHotelMediaFromApi();
+      showToast("Cover set successfully", "success");
     } catch (error) {
       console.error("Error setting cover image:", error);
-      alert("Failed to set cover photo. Please try again.");
+      showToast("Failed to set cover photo. Please try again.", "error");
     }
   };
 
@@ -538,6 +541,12 @@ export function PhotosAndVideosStep() {
   // ---------------- UI ----------------
   return (
     <div className="space-y-6 w-3xl">
+      <Toast
+        message={toast.message}
+        type={toast.type}
+        isVisible={toast.isVisible}
+        onClose={hideToast}
+      />
       <TabNavigation activeTab={activeTab} onTabChange={setActiveTab} />
 
       {activeTab === "inventory" && (

@@ -24,6 +24,8 @@ export function MediaItem({
 }: MediaItemProps) {
   const [isPreviewOpen, setIsPreviewOpen] = useState(false);
   const isVideo = isVideoMediaType(item.type, item.fileUrl);
+  const showCoverActions = Boolean(onSetCover) && !isVideo;
+  const hasBottomBar = showCoverActions || Boolean(onAssignTags);
 
   useEffect(() => {
     if (!isPreviewOpen) return;
@@ -48,7 +50,7 @@ export function MediaItem({
     <>
       <div
         className={cn(
-          "relative group aspect-square w-full overflow-hidden rounded-lg border bg-gray-100 shadow-sm hover:shadow-md transition-shadow",
+          "relative aspect-square w-full overflow-hidden rounded-lg border bg-gray-100 shadow-sm transition-shadow hover:shadow-md",
           item.cover && !isVideo
             ? "border-amber-400 ring-2 ring-amber-300/80"
             : "border-gray-200",
@@ -56,7 +58,7 @@ export function MediaItem({
       >
         <button
           type="button"
-          className="absolute inset-0 block h-full w-full text-left"
+          className="absolute inset-0 z-0 block h-full w-full text-left"
           onClick={openPreview}
           title={isVideo ? "Preview video" : "Preview image"}
         >
@@ -70,7 +72,7 @@ export function MediaItem({
                 className="h-full w-full object-cover bg-gray-900"
               />
               <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-black/35">
-                <Play className="h-12 w-12 text-white opacity-90" />
+                <Play className="h-10 w-10 text-white opacity-90" />
               </div>
             </>
           ) : (
@@ -84,95 +86,105 @@ export function MediaItem({
         </button>
 
         {showDelete && onRemove ? (
-          <div className="pointer-events-none absolute inset-0 bg-black/0 group-hover:bg-black/50 transition-all flex items-center justify-center gap-2 opacity-0 group-hover:opacity-100">
-            <button
-              type="button"
-              onClick={(event) => {
-                event.stopPropagation();
-                onRemove(item.mediaId.toString());
-              }}
-              className="pointer-events-auto p-2 bg-red-600 text-white rounded-full hover:bg-red-700 transition-colors"
-              title="Delete"
-            >
-              <Trash2 className="w-4 h-4" />
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={(event) => {
+              event.stopPropagation();
+              onRemove(item.mediaId.toString());
+            }}
+            className="absolute right-1.5 top-1.5 z-30 rounded-md border border-red-200/90 bg-white/95 p-1 text-red-600 shadow-sm transition-colors hover:bg-red-50"
+            title="Remove"
+          >
+            <Trash2 className="h-3.5 w-3.5" />
+          </button>
         ) : null}
 
         {item.tag && item.tag !== "" ? (
           <div
             className={cn(
-              "absolute top-2 left-2 text-white text-xs px-2 py-1 rounded capitalize font-medium flex items-center gap-1",
+              "absolute left-1.5 top-1.5 z-20 flex max-w-[70%] items-center gap-0.5 truncate rounded px-1.5 py-0.5 text-[10px] font-medium capitalize text-white",
               tagColor === "blue" ? "bg-blue-600" : "bg-emerald-600",
             )}
           >
-            <Tag className="w-3 h-3" />
-            {item.tag.replace("_", " ")}
+            <Tag className="h-2.5 w-2.5 shrink-0" />
+            <span className="truncate">{item.tag.replace("_", " ")}</span>
           </div>
         ) : (
           <div
             className={cn(
-              "absolute top-2 left-2 text-gray-600 text-xs px-2 py-1 rounded font-medium flex items-center gap-1 bg-gray-200 border border-gray-300",
+              "absolute left-1.5 top-1.5 z-20 flex items-center gap-0.5 rounded border border-gray-300 bg-gray-200/95 px-1.5 py-0.5 text-[10px] font-medium text-gray-600",
               onAssignTags &&
-                "cursor-pointer hover:bg-gray-300 hover:border-blue-500 hover:bg-blue-50 transition-colors",
+                "cursor-pointer transition-colors hover:border-blue-500 hover:bg-blue-50",
             )}
             onClick={
               onAssignTags ? () => onAssignTags(item.mediaId) : undefined
             }
             title={onAssignTags ? "Click to assign tags" : undefined}
           >
-            <Tag className="w-3 h-3" />
+            <Tag className="h-2.5 w-2.5" />
             No Tag
           </div>
         )}
 
-        {onSetCover && !isVideo && !item.cover ? (
-          <button
-            type="button"
-            onClick={(event) => {
-              event.stopPropagation();
-              onSetCover(item.mediaId);
-            }}
-            className="absolute bottom-2 left-2 z-20 rounded-md border border-blue-600/35 bg-white/95 px-2 py-1 text-[10px] font-semibold text-blue-700 shadow-md transition-colors hover:bg-blue-50"
-          >
-            Set as cover
-          </button>
-        ) : null}
-
-        {item.cover && !isVideo ? (
-          <div className="absolute bottom-2 left-2 z-10 flex items-center gap-1 rounded-md bg-blue-600 px-2 py-1 text-[10px] font-semibold text-white shadow-sm">
-            <ImageIcon className="h-3 w-3" />
-            Cover photo
-          </div>
-        ) : null}
-
-        <div className="absolute bottom-2 right-2 z-20 flex items-center gap-2">
-          <button
-            type="button"
-            onClick={openPreview}
-            className="bg-white/95 hover:bg-white text-gray-800 p-2 rounded-md shadow-lg transition-colors border border-gray-200"
-            title={isVideo ? "Preview video" : "Preview image"}
-          >
-            <Eye className="w-3.5 h-3.5" />
-          </button>
-          {onAssignTags ? (
-            <button
-              type="button"
-              onClick={() => onAssignTags(item.mediaId)}
-              className="bg-blue-600 hover:bg-blue-700 text-white text-xs px-3 py-1.5 rounded-md font-medium flex items-center gap-1.5 shadow-lg transition-colors"
-              title="Assign Tags"
-            >
-              <Tag className="w-3.5 h-3.5" />
-              <span>Tag</span>
-            </button>
-          ) : null}
-        </div>
-
         {isVideo ? (
-          <div className="absolute top-2 right-2 bg-black/70 text-white text-xs px-2 py-1 rounded z-10">
+          <div
+            className={cn(
+              "absolute z-20 rounded bg-black/70 px-1.5 py-0.5 text-[10px] text-white",
+              showDelete && onRemove ? "right-1.5 top-9" : "right-1.5 top-1.5",
+            )}
+          >
             Video
           </div>
         ) : null}
+
+        {hasBottomBar ? (
+          <div className="absolute bottom-0 left-0 right-0 z-30 flex items-center gap-1 bg-gradient-to-t from-black/80 via-black/55 to-transparent px-1.5 pb-1.5 pt-5">
+            {showCoverActions && !item.cover ? (
+              <button
+                type="button"
+                onClick={(event) => {
+                  event.stopPropagation();
+                  onSetCover?.(item.mediaId);
+                }}
+                className="min-w-0 flex-1 rounded bg-white/95 px-1.5 py-1 text-[10px] font-semibold text-blue-800 shadow-sm hover:bg-white"
+              >
+                Set as cover
+              </button>
+            ) : null}
+            {showCoverActions && item.cover ? (
+              <span className="flex min-w-0 flex-1 items-center justify-center gap-0.5 rounded bg-blue-600 px-1.5 py-1 text-[10px] font-semibold text-white">
+                <ImageIcon className="h-2.5 w-2.5 shrink-0" />
+                Cover
+              </span>
+            ) : null}
+            <button
+              type="button"
+              onClick={openPreview}
+              className="shrink-0 rounded bg-white/95 p-1 text-gray-800 shadow-sm hover:bg-white"
+              title="Preview"
+            >
+              <Eye className="h-3.5 w-3.5" />
+            </button>
+            {onAssignTags ? (
+              <button
+                type="button"
+                onClick={() => onAssignTags(item.mediaId)}
+                className="shrink-0 rounded bg-blue-600 px-2 py-1 text-[10px] font-medium text-white hover:bg-blue-700"
+              >
+                Tag
+              </button>
+            ) : null}
+          </div>
+        ) : (
+          <button
+            type="button"
+            onClick={openPreview}
+            className="absolute bottom-1.5 right-1.5 z-30 rounded-md border border-gray-200 bg-white/95 p-1.5 text-gray-800 shadow-md hover:bg-white"
+            title="Preview"
+          >
+            <Eye className="h-3.5 w-3.5" />
+          </button>
+        )}
       </div>
 
       {isPreviewOpen
