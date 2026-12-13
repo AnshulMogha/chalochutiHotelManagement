@@ -4,7 +4,7 @@ import { Button, OtpInput } from "@/components/ui";
 import { authService } from "../services/authService";
 import { useAuth } from "@/hooks";
 import { ArrowLeft, ArrowRight, Loader2, RefreshCw } from "lucide-react";
-import logo from "@/assets/originallogo.webp";
+import logo from "@/assets/brandLogo";
 import type { ApiFailureResponse } from "@/services/api/types/api";
 import type { AxiosError } from "axios";
 
@@ -151,7 +151,7 @@ export default function OtpVerificationPage() {
             <img
               src={logo}
               alt="ChaloChutti logo"
-              className="mb-10 h-9 w-auto object-contain"
+              className="mb-10 h-9 w-auto max-w-[220px] object-contain"
             />
             <p className="text-sm font-semibold uppercase tracking-[0.25em] text-white/80">
               Welcome
@@ -173,7 +173,7 @@ export default function OtpVerificationPage() {
             <img
               src={logo}
               alt="ChaloChutti logo"
-              className="h-8 w-auto object-contain"
+              className="h-9 w-auto max-w-[200px] object-contain"
             />
           </div>
 

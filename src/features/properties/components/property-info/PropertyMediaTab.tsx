@@ -748,7 +748,7 @@ export function PropertyMediaTab({
                 (() => {
                   const sortedHotel = [...hotelMedia].sort((a, b) => a.sortOrder - b.sortOrder);
                   return (
-                    <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4">
+                    <div className="grid grid-cols-2 items-start md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4">
                       {sortedHotel.map((item, index) => {
                         const isSelected = selectedImageIds.has(item.imageId);
                         return (
@@ -763,7 +763,7 @@ export function PropertyMediaTab({
                             onClick={selectionMode ? () => toggleSelectImage(item.imageId) : undefined}
                             role={selectionMode ? "button" : undefined}
                             className={cn(
-                              "relative rounded-xl transition-all duration-150 ring-2 ring-white shadow-md shadow-[#2f3d95]/5",
+                              "relative w-full rounded-xl transition-all duration-150 ring-2 ring-white shadow-md shadow-[#2f3d95]/5",
                               !selectionMode && "cursor-grab active:cursor-grabbing hover:shadow-lg hover:shadow-[#2f3d95]/15 hover:ring-[#2f3d95]/20",
                               selectionMode && "cursor-pointer",
                               draggedImageId === item.imageId && "opacity-50 scale-95",
@@ -963,7 +963,7 @@ export function PropertyMediaTab({
                                 (a, b) => a.sortOrder - b.sortOrder
                               );
                               return (
-                                <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4">
+                                <div className="grid grid-cols-2 items-start md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4">
                                   {sortedRoom.map((item) => {
                                     const isSelected = selectedImageIds.has(item.imageId);
                                     return (
@@ -1235,15 +1235,15 @@ function MediaItem({
 
   return (
     <>
-      <div className="relative group overflow-hidden rounded-xl border-2 border-white bg-slate-100 shadow-md shadow-[#2f3d95]/8 transition-all hover:shadow-lg hover:shadow-[#2f3d95]/15">
+      <div className="relative group aspect-square w-full overflow-hidden rounded-xl border-2 border-white bg-slate-100 shadow-md shadow-[#2f3d95]/8 transition-all hover:shadow-lg hover:shadow-[#2f3d95]/15">
         <button
           type="button"
-          className="w-full text-left"
+          className="absolute inset-0 block h-full w-full text-left"
           onClick={openPreview}
           title={isVideo ? "Preview video" : "Preview image"}
         >
           {isVideo ? (
-            <div className="aspect-video relative bg-gray-900">
+            <>
               {item.thumbnailUrl && !isVideoMediaUrl(item.thumbnailUrl) ? (
                 <img
                   src={item.thumbnailUrl}
@@ -1257,22 +1257,20 @@ function MediaItem({
                   muted
                   playsInline
                   preload="metadata"
-                  className="h-full w-full object-cover"
+                  className="h-full w-full object-cover bg-gray-900"
                 />
               )}
               <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-black/35">
                 <Play className="h-12 w-12 text-white opacity-90" />
               </div>
-            </div>
+            </>
           ) : (
-            <div className="aspect-square relative">
-              <img
-                src={item.thumbnailUrl || item.imageUrl}
-                alt={item.category || "Media"}
-                className="w-full h-full object-cover"
-                loading="lazy"
-              />
-            </div>
+            <img
+              src={item.thumbnailUrl || item.imageUrl}
+              alt={item.category || "Media"}
+              className="h-full w-full object-cover"
+              loading="lazy"
+            />
           )}
         </button>
 

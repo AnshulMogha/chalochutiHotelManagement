@@ -48,7 +48,7 @@ export function MediaItem({
     <>
       <div
         className={cn(
-          "relative group rounded-lg overflow-hidden border bg-gray-100 shadow-sm hover:shadow-md transition-shadow",
+          "relative group aspect-square w-full overflow-hidden rounded-lg border bg-gray-100 shadow-sm hover:shadow-md transition-shadow",
           item.cover && !isVideo
             ? "border-amber-400 ring-2 ring-amber-300/80"
             : "border-gray-200",
@@ -56,32 +56,30 @@ export function MediaItem({
       >
         <button
           type="button"
-          className="w-full text-left"
+          className="absolute inset-0 block h-full w-full text-left"
           onClick={openPreview}
           title={isVideo ? "Preview video" : "Preview image"}
         >
           {isVideo ? (
-            <div className="aspect-video relative bg-gray-900">
+            <>
               <video
                 src={item.fileUrl}
                 muted
                 playsInline
                 preload="metadata"
-                className="h-full w-full object-cover"
+                className="h-full w-full object-cover bg-gray-900"
               />
               <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-black/35">
                 <Play className="h-12 w-12 text-white opacity-90" />
               </div>
-            </div>
+            </>
           ) : (
-            <div className="aspect-square relative">
-              <img
-                src={item.fileUrl}
-                alt={item.tag}
-                className="w-full h-full object-cover"
-                loading="lazy"
-              />
-            </div>
+            <img
+              src={item.fileUrl}
+              alt={item.tag}
+              className="h-full w-full object-cover"
+              loading="lazy"
+            />
           )}
         </button>
 

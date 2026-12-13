@@ -460,7 +460,19 @@ export function PhotosAndVideosStep() {
     const media = hotelMedia.find((item) => item.mediaId === mediaId);
     if (!media || media.type !== "IMAGE") return;
     try {
-      await propertyService.setMediaCover(hotelId, mediaId);
+      const response = await propertyService.getMedia(hotelId);
+      const existing = response.find((item) => item.mediaId === mediaId);
+      const sortOrder = existing?.sortOrder ?? 1;
+
+      await propertyService.assignMedia(
+        {
+          entityType: "HOTEL",
+          entityId: hotelId,
+          cover: true,
+          sortOrder,
+        },
+        mediaId,
+      );
       await refreshHotelMediaFromApi();
     } catch (error) {
       console.error("Error setting cover image:", error);

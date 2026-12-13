@@ -1,6 +1,6 @@
 import { cn } from "@/lib/utils";
 import { Link } from "react-router";
-import logo from "@/assets/originallogo.webp";
+import logo from "@/assets/brandLogo";
 import {
   canViewHelpdeskBookings,
   canViewHelpdeskTickets,
@@ -1242,7 +1242,7 @@ export function Sidebar({ isOpen, onToggle }: SidebarProps) {
                   alt="Chalochutti"
                   className={cn(
                     "object-contain",
-                    isOpen ? "h-8 w-auto" : "h-7 w-7",
+                    isOpen ? "h-9 w-auto max-w-[200px]" : "h-7 w-auto max-w-[4.5rem]",
                   )}
                 />
               </div>

@@ -8,7 +8,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import logo from "@/assets/originallogo.webp";
+import logo from "@/assets/brandLogo";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { LogOut, ChevronDown, UserRound } from "lucide-react";
 import { useEffect, useState, useCallback } from "react";
@@ -266,7 +266,7 @@ export function Topbar({ onSidebarToggle, isSidebarOpen = true }: TopbarProps) {
               <img
                 src={logo}
                 alt="Chalochutti"
-                className="h-9 shadow shadow-gray-300 w-auto object-contain group-hover:scale-105 transition-transform duration-300"
+                className="h-9 w-auto max-w-[180px] object-contain shadow shadow-gray-300 transition-transform duration-300 group-hover:scale-105"
               />
             </Link>
 

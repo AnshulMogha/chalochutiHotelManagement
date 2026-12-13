@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { Button } from "@/components/ui";
 import { authService } from "../services/authService";
-import logo from "@/assets/originallogo.webp";
+import logo from "@/assets/brandLogo";
 import { ArrowRight, Loader2, Lock, Mail } from "lucide-react";
 import { emailSchema } from "@/shared/validation/email.schema";
 import { AxiosError } from "axios";
@@ -128,7 +128,7 @@ export default function SuperAdminLoginPage() {
             <img
               src={logo}
               alt="ChaloChutti logo"
-              className="mb-10 h-9 w-auto object-contain"
+              className="mb-10 h-9 w-auto max-w-[220px] object-contain"
             />
             <p className="text-sm font-semibold uppercase tracking-[0.25em] text-white/80">
               Welcome
@@ -150,7 +150,7 @@ export default function SuperAdminLoginPage() {
             <img
               src={logo}
               alt="ChaloChutti logo"
-              className="h-8 w-auto object-contain"
+              className="h-9 w-auto max-w-[200px] object-contain"
             />
           </div>
 
