@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import logo from "@/assets/brandLogo";
+import logo from "@/assets/chalochutti-logo.jpg";
 
 export function AuthSplitShell({ children }: { children: ReactNode }) {
   return (
@@ -38,13 +38,11 @@ export function AuthSplitShell({ children }: { children: ReactNode }) {
           </svg>
 
           <div className="relative z-10 px-10 py-12 xl:px-14">
-            <div className="mb-10 inline-block rounded-lg bg-white px-3 py-2 shadow-sm">
-              <img
-                src={logo}
-                alt="ChaloChutti logo"
-                className="h-9 w-auto max-w-[220px] object-contain"
-              />
-            </div>
+            <img
+              src={logo}
+              alt="ChaloChutti logo"
+              className="mb-10 h-11 w-auto max-w-[300px] rounded-md object-contain"
+            />
             <p className="text-sm font-semibold uppercase tracking-[0.25em] text-white/80">
               Welcome
             </p>
@@ -65,7 +63,7 @@ export function AuthSplitShell({ children }: { children: ReactNode }) {
             <img
               src={logo}
               alt="ChaloChutti logo"
-              className="h-9 w-auto max-w-[200px] object-contain"
+              className="h-11 w-auto max-w-[260px] rounded-md object-contain"
             />
           </div>
 
