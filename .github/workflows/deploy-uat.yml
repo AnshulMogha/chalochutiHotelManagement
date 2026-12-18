@@ -22,16 +22,17 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Build UAT app (staging paths and API)
+      - name: Build UAT app (staging paths, UAT API)
         run: |
           export VITE_APP_BASE="/chalochutti/"
-          export VITE_API_BASE_URL="${VITE_API_BASE_URL:-https://thedemonstrate.com/staycore/api/v1}"
+          # UAT API only — do not reuse staging demonstrate.com URL.
+          export VITE_API_BASE_URL="https://api-staging.chalochutti.com/staycore/api/v1"
           echo "Building UAT with VITE_APP_BASE=${VITE_APP_BASE}"
           echo "Building UAT with VITE_API_BASE_URL=${VITE_API_BASE_URL}"
           test "${VITE_APP_BASE}" = "/chalochutti/"
-          npm run build:staging
+          test "${VITE_API_BASE_URL#https://api-staging.chalochutti.com}" != "${VITE_API_BASE_URL}"
+          npm run build:uat
         env:
-          VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL }}
           VITE_GOOGLE_MAPS_API_KEY: ${{ secrets.VITE_GOOGLE_MAPS_API_KEY }}
 
       - name: Deploy UAT dist

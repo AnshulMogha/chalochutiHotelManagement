@@ -8,6 +8,7 @@
     "staging": "npx vite --mode staging",
     "build": "vite build --mode staging",
     "build:staging": "vite build --mode staging",
+    "build:uat": "vite build --mode uat",
     "build:production": "vite build --mode production",
     "typecheck": "tsc -b",
     "lint": "eslint .",

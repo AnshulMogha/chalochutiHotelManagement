@@ -77,10 +77,10 @@ export default defineConfig([
 | Branch    | Workflow              | Runner labels        | Build / URL (default) |
 |-----------|----------------------|----------------------|------------------------|
 | `staging` | `deploy-staging.yml` | `self-hosted`, `staging` | `build:staging`, base `/chalochutti/`, same API as `.env.staging` |
-| `uat`     | `deploy-uat.yml`     | `self-hosted`, `uat`     | Same as staging (paths and API); deploy only on the UAT machine |
+| `uat`     | `deploy-uat.yml`     | `self-hosted`, `uat`     | `build:uat`, base `/chalochutti/`, API `https://api-staging.chalochutti.com/staycore/api/v1` |
 | `main`    | `deploy-production.yml` | `self-hosted`, `production` | `build:production`, app at `/` |
 
-On GitHub, add an **uat** environment with the same `vars` / `secrets` as **staging** (`DEPLOY_DIR`, `VITE_API_BASE_URL`, `VITE_GOOGLE_MAPS_API_KEY`). Register the UAT server runner with labels `self-hosted` and `uat`.
+On GitHub, add an **uat** environment with `DEPLOY_DIR` and `VITE_GOOGLE_MAPS_API_KEY` (API URL is fixed in `.env.uat` / `deploy-uat.yml`, not staging’s). Register the UAT server runner with labels `self-hosted` and `uat`.
 
 ## Production deployment
 
