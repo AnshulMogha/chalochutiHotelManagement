@@ -72,6 +72,16 @@ export default defineConfig([
 ])
 ```
 
+## CI branches (self-hosted runners)
+
+| Branch    | Workflow              | Runner labels        | Build / URL (default) |
+|-----------|----------------------|----------------------|------------------------|
+| `staging` | `deploy-staging.yml` | `self-hosted`, `staging` | `build:staging`, base `/chalochutti/`, same API as `.env.staging` |
+| `uat`     | `deploy-uat.yml`     | `self-hosted`, `uat`     | Same as staging (paths and API); deploy only on the UAT machine |
+| `main`    | `deploy-production.yml` | `self-hosted`, `production` | `build:production`, app at `/` |
+
+On GitHub, add an **uat** environment with the same `vars` / `secrets` as **staging** (`DEPLOY_DIR`, `VITE_API_BASE_URL`, `VITE_GOOGLE_MAPS_API_KEY`). Register the UAT server runner with labels `self-hosted` and `uat`.
+
 ## Production deployment
 
 - **Base path:** The app is built with base path `/chalochutti/` (see `vite.config.ts`). Deploy the `dist/` folder so the app is served at **`https://your-domain.com/chalochutti/`**. The login page will be at `https://your-domain.com/chalochutti/auth/login`. If you serve the app at root (`/`) instead, assets will 404 and the app will not load; in that case set `base: "/"` in `vite.config.ts` and rebuild.
