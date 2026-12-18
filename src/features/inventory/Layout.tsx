@@ -9,7 +9,11 @@ import { RoomTypesGrid } from "./inventoryComponents/RoomTypesGrid";
 import { SaveCancelButtons } from "./inventoryComponents/SaveCancelButtons";
 import { TAB_OPTIONS } from "@/data/dummyData";
 import type { InventoryDay, InventoryRoom, RatesRoom } from "./type";
-import { inventoryService, type WalkInHotelRequest } from "./services/inventoryService";
+import {
+  inventoryService,
+  type RestrictionScope,
+  type WalkInHotelRequest,
+} from "./services/inventoryService";
 import {
   rateService,
   toLinkRatePlanLinkPayload,
@@ -112,6 +116,10 @@ export default function Layout() {
   const [activeDate, setActiveDate] = useState(today);
   const [isBulkUpdateDropdownOpen, setIsBulkUpdateDropdownOpen] = useState(false);
   const [showCommonRestrictions, setShowCommonRestrictions] = useState(false);
+  /** date (yyyy-MM-dd) → scopes that have stored restriction rows */
+  const [restrictionScopesByDate, setRestrictionScopesByDate] = useState<
+    Record<string, RestrictionScope[]>
+  >({});
   const [isLinkRatePlansOpen, setIsLinkRatePlansOpen] = useState(false);
   const [linkSheetApiError, setLinkSheetApiError] = useState<string | null>(
     null,
@@ -425,6 +433,32 @@ export default function Layout() {
   // Calculate date range: fromDate = baseDate, toDate = baseDate + 6 days
   const fromDate = useMemo(() => format(baseDate, "yyyy-MM-dd"), [baseDate]);
   const toDate = useMemo(() => format(addDays(baseDate, 6), "yyyy-MM-dd"), [baseDate]);
+
+  const refreshRestrictionScopes = useCallback(async () => {
+    if (!hotelId || !showCommonRestrictions) {
+      setRestrictionScopesByDate({});
+      return;
+    }
+    try {
+      const breakdown = await inventoryService.getRestrictionsBreakdown(
+        hotelId,
+        fromDate,
+        toDate,
+      );
+      const next: Record<string, RestrictionScope[]> = {};
+      for (const night of breakdown.nights ?? []) {
+        next[night.date] = night.scopesPresent ?? [];
+      }
+      setRestrictionScopesByDate(next);
+    } catch {
+      // Non-blocking: values still show from calendar dual-write
+      setRestrictionScopesByDate({});
+    }
+  }, [hotelId, showCommonRestrictions, fromDate, toDate]);
+
+  useEffect(() => {
+    void refreshRestrictionScopes();
+  }, [refreshRestrictionScopes]);
 
   // Keep a per-room cache for quick lookups in the expandable view.
   // Derived from `rateRooms` so it stays aligned with existing update logic.
@@ -897,6 +931,7 @@ export default function Layout() {
       setRooms(refreshed);
       originalRoomsRef.current = JSON.parse(JSON.stringify(refreshed));
       setActiveEdit(null);
+      await refreshRestrictionScopes();
 
       showToast(
         nextStatus === "OPEN"
@@ -977,26 +1012,39 @@ export default function Layout() {
     cta?: boolean,
     ctd?: boolean,
   ) => {
+    if (!hotelId) return;
     const inventoryRoom = rooms.find((room) => room.roomId === roomId);
     const inventoryDay = inventoryRoom?.days.find((day) => day.date === date);
     if (!inventoryDay) return;
 
     try {
-      await inventoryService.updateInventory({
-        roomId,
-        date,
-        totalRooms: inventoryDay.total,
-        status: inventoryDay.status,
-        minStay: minStay !== undefined ? minStay : inventoryDay.minStay ?? null,
-        maxStay: maxStay !== undefined ? maxStay : inventoryDay.maxStay ?? null,
-        cta: cta !== undefined ? cta : inventoryDay.cta,
-        ctd: ctd !== undefined ? ctd : inventoryDay.ctd,
-      });
+      // Common "View Restriction" strip is hotel-scope (most-restrictive merge base).
+      await inventoryService.bulkUpdateRestrictions(
+        hotelId,
+        {
+          from: date,
+          to: date,
+          cta: cta !== undefined ? cta : inventoryDay.cta,
+          ctd: ctd !== undefined ? ctd : inventoryDay.ctd,
+          minStay: minStay !== undefined ? minStay : inventoryDay.minStay ?? null,
+          maxStay: maxStay !== undefined ? maxStay : inventoryDay.maxStay ?? null,
+        },
+        { scope: "HOTEL" },
+      );
 
+      const refreshed = await inventoryService.getCalendar(
+        hotelId,
+        fromDate,
+        toDate,
+      );
+      setRooms(refreshed);
+      originalRoomsRef.current = JSON.parse(JSON.stringify(refreshed));
       setActiveRestrictionEdit(null);
+      await refreshRestrictionScopes();
       showToast("Restrictions updated successfully", "success");
-    } catch (error: any) {
-      const errorMessage = error?.message || "Failed to update restrictions";
+    } catch (error: unknown) {
+      const errorMessage =
+        error instanceof Error ? error.message : "Failed to update restrictions";
       showToast(errorMessage, "error");
     }
   };
@@ -1247,7 +1295,7 @@ export default function Layout() {
                           className="cursor-pointer"
                           disabled={!hotelId || isReadOnly}
                         >
-                          Bulk Restrictions
+                          Bulk Restrictions (hotel / room / rate plan)
                         </DropdownMenuItem>
                       </DropdownMenuContent>
                     </DropdownMenu>
@@ -1297,6 +1345,7 @@ export default function Layout() {
                   calendarIsLinkEnable={ratesCalendarIsLinkEnable}
                   hotelId={hotelId}
                   showCommonRestrictions={showCommonRestrictions}
+                  restrictionScopesByDate={restrictionScopesByDate}
                 />
               </div>
             ) : (

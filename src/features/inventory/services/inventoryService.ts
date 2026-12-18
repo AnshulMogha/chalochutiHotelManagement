@@ -125,17 +125,57 @@ export type BulkRestrictionsCutoffType =
   | "AFTER_MIDNIGHT"
   | "FIXED_TIME";
 
+export type RestrictionScope = "HOTEL" | "ROOM" | "ROOM_RATE_PLAN";
+
+export interface RestrictionLayerView {
+  scope: RestrictionScope;
+  roomId?: number | null;
+  ratePlanId?: number | null;
+  sellStatus?: "OPEN" | "STOP_SELL" | "CLOSED" | null;
+  closeToArrival?: boolean | null;
+  closeToDeparture?: boolean | null;
+  minStay?: number | null;
+  maxStay?: number | null;
+  cutoffType?: BulkRestrictionsCutoffType | null;
+  cutoffHours?: number | null;
+  bookingCutoffTime?: string | null;
+}
+
+export interface RestrictionNightBreakdown {
+  date: string; // YYYY-MM-DD
+  scopesPresent: RestrictionScope[];
+  layers: RestrictionLayerView[];
+}
+
+export interface RestrictionBreakdownResponse {
+  hotelId: string;
+  from: string;
+  to: string;
+  filterRoomId?: number | null;
+  filterRatePlanId?: number | null;
+  nights: RestrictionNightBreakdown[];
+}
+
 export interface BulkUpdateRestrictionsRequest {
   from: string; // YYYY-MM-DD
   to: string; // YYYY-MM-DD
-  status: "OPEN" | "CLOSED";
-  cta: boolean | null;
-  ctd: boolean | null;
-  minStay: number | null;
-  maxStay: number | null;
+  /** Omit / null = do not change sell status on existing rows. */
+  status?: "OPEN" | "CLOSED" | "STOP_SELL" | null;
+  cta?: boolean | null;
+  ctd?: boolean | null;
+  minStay?: number | null;
+  maxStay?: number | null;
   cutoffType?: BulkRestrictionsCutoffType;
   cutoffHours?: number;
   bookingCutoffTime?: string; // HH:mm:ss — used when cutoffType is FIXED_TIME
+}
+
+export interface BulkUpdateRestrictionsOptions {
+  scope?: RestrictionScope;
+  /** Required for ROOM and ROOM_RATE_PLAN (numeric live_room id). */
+  roomId?: number;
+  /** Required for ROOM_RATE_PLAN. */
+  ratePlanId?: number;
 }
 
 export interface WalkInHotelRequest {
@@ -216,15 +256,58 @@ export const inventoryService = {
     );
   },
 
+  getRestrictionsBreakdown: async (
+    hotelId: string,
+    fromDate: string,
+    toDate: string,
+    roomId?: number,
+    ratePlanId?: number,
+  ): Promise<RestrictionBreakdownResponse> => {
+    const response = await apiClient.get<
+      ApiSuccessResponse<RestrictionBreakdownResponse>
+    >(
+      API_ENDPOINTS.INVENTORY.GET_RESTRICTIONS_BREAKDOWN(
+        hotelId,
+        fromDate,
+        toDate,
+        roomId,
+        ratePlanId,
+      ),
+    );
+    return response.data;
+  },
+
   bulkUpdateRestrictions: async (
     hotelId: string,
-    request: BulkUpdateRestrictionsRequest
+    request: BulkUpdateRestrictionsRequest,
+    options?: BulkUpdateRestrictionsOptions,
   ): Promise<void> => {
-    await apiClient.post<ApiSuccessResponse<null>>(
-      API_ENDPOINTS.INVENTORY.UPDATE_BULK_RESTRICTIONS(hotelId),
-      request
-    );
-    // API returns: { statusCode: 200, status: "SUCCESS", message: "Inventory restrictions bulk updated successfully." }
+    const scope = options?.scope ?? "HOTEL";
+    let path: string;
+    if (scope === "ROOM") {
+      if (options?.roomId == null) {
+        throw new Error("Room is required for room-level restrictions.");
+      }
+      path = API_ENDPOINTS.INVENTORY.UPDATE_BULK_RESTRICTIONS_ROOM(
+        hotelId,
+        options.roomId,
+      );
+    } else if (scope === "ROOM_RATE_PLAN") {
+      if (options?.roomId == null || options?.ratePlanId == null) {
+        throw new Error(
+          "Room and rate plan are required for room + rate plan restrictions.",
+        );
+      }
+      path = API_ENDPOINTS.INVENTORY.UPDATE_BULK_RESTRICTIONS_ROOM_RATE_PLAN(
+        hotelId,
+        options.roomId,
+        options.ratePlanId,
+      );
+    } else {
+      path = API_ENDPOINTS.INVENTORY.UPDATE_BULK_RESTRICTIONS(hotelId);
+    }
+
+    await apiClient.post<ApiSuccessResponse<null>>(path, request);
   },
 
   addWalkIn: async (request: WalkInHotelRequest): Promise<void> => {

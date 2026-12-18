@@ -535,8 +535,32 @@ export const API_ENDPOINTS = {
       `/hotel/inventory/${hotelId}/calendar?from=${fromDate}&to=${toDate}`,
     UPDATE_SINGLE: "/hotel/inventory/single",
     UPDATE_BULK_ROOMS: "/hotel/inventory/bulk/rooms",
+    /** Scope breakdown for View Restriction (HOTEL / ROOM / ROOM_RATE_PLAN per night). */
+    GET_RESTRICTIONS_BREAKDOWN: (
+      hotelId: string,
+      fromDate: string,
+      toDate: string,
+      roomId?: number,
+      ratePlanId?: number,
+    ) => {
+      const params = new URLSearchParams({ from: fromDate, to: toDate });
+      if (roomId != null) params.set("roomId", String(roomId));
+      if (ratePlanId != null) params.set("ratePlanId", String(ratePlanId));
+      return `/hotel/inventory/${hotelId}/restrictions?${params.toString()}`;
+    },
+    /** Hotel-level commercial restrictions (backward-compatible). */
     UPDATE_BULK_RESTRICTIONS: (hotelId: string) =>
       `/hotel/inventory/${hotelId}/restrictions/bulk`,
+    /** Room-level commercial restrictions. */
+    UPDATE_BULK_RESTRICTIONS_ROOM: (hotelId: string, roomId: number) =>
+      `/hotel/inventory/${hotelId}/rooms/${roomId}/restrictions/bulk`,
+    /** Room + rate-plan commercial restrictions. */
+    UPDATE_BULK_RESTRICTIONS_ROOM_RATE_PLAN: (
+      hotelId: string,
+      roomId: number,
+      ratePlanId: number,
+    ) =>
+      `/hotel/inventory/${hotelId}/rooms/${roomId}/rate-plans/${ratePlanId}/restrictions/bulk`,
     WALKIN_ADD: "/hotel/inventory/walkin/add",
     WALKIN_REMOVE: "/hotel/inventory/walkin/remove",
   },

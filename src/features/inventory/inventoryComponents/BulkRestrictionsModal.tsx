@@ -155,7 +155,9 @@ export const BulkRestrictionsModal = ({
         <div className="flex items-center justify-between p-6 border-b border-slate-100 bg-slate-50/50">
           <div>
             <h2 className="text-lg font-bold text-slate-800">Bulk Restrictions</h2>
-            <p className="text-xs text-slate-500 mt-0.5">Update restrictions for entire hotel</p>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Hotel-scope update. For room / rate-plan scopes use Bulk Restrictions page.
+            </p>
           </div>
           <button
             onClick={onClose}

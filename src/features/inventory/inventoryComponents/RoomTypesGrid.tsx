@@ -20,6 +20,10 @@ import {
 } from '../utils/rateHelpers';
 import type { ChildAgePolicyResponse } from '@/features/admin/services/adminService';
 import { RatePlansGrid, type OpenLinkRatePlansContext } from './RatePlansGrid';
+import {
+  RestrictionScopeBadges,
+  RestrictionScopeLegend,
+} from './RestrictionScopeBadges';
 import { ChevronDown, ChevronRight } from 'lucide-react';
 
 /* ----------------------------------
@@ -199,6 +203,8 @@ interface RoomTypesGridProps {
   calendarIsLinkEnable?: boolean;
   hotelId?: string | null;
   showCommonRestrictions?: boolean;
+  /** Per-date scopes that have stored inventory_restriction rows. */
+  restrictionScopesByDate?: Record<string, import("../services/inventoryService").RestrictionScope[]>;
 }
 
 export const RoomTypesGrid = ({
@@ -232,6 +238,7 @@ export const RoomTypesGrid = ({
   calendarIsLinkEnable,
   hotelId = null,
   showCommonRestrictions = false,
+  restrictionScopesByDate = {},
 }: RoomTypesGridProps) => {
   // Track local input values as strings: key = `${roomId}-${dateStr}`
   const [localValues, setLocalValues] = useState<Map<string, string>>(new Map());
@@ -558,9 +565,43 @@ export const RoomTypesGrid = ({
         })}
       </div>
 
-      {/* Common Restrictions (based on first room) */}
+      {/* Restriction values (calendar dual-read) + scope badges from inventory_restriction */}
       {showCommonRestrictions && (
         <>
+          <RestrictionScopeLegend />
+
+          <div
+            className="grid border-t border-b border-slate-200 bg-slate-50/80"
+            style={{ gridTemplateColumns: `280px repeat(${dates.length}, 1fr)` }}
+          >
+            <div className="flex items-center gap-3 px-6 py-3 border-r border-slate-300 bg-slate-100/80">
+              <div className="flex flex-col">
+                <span className="text-sm font-semibold text-slate-900">
+                  Applied scopes
+                </span>
+                <span className="text-[10px] text-slate-500 font-medium">
+                  H = hotel · R = room · P = rate plan
+                </span>
+              </div>
+            </div>
+            {dates.map((date, i) => {
+              const dateStr = format(date, "yyyy-MM-dd");
+              const scopes = restrictionScopesByDate[dateStr] ?? [];
+              const isSelected = isSameDay(date, activeDate);
+              return (
+                <div
+                  key={`scope-${i}`}
+                  className={`
+                    border-r border-slate-200 last:border-r-0 px-2 py-3 flex flex-col items-center justify-center
+                    ${isSelected ? getSelectedColumnBg(date) : ""}
+                  `}
+                >
+                  <RestrictionScopeBadges scopes={scopes} />
+                </div>
+              );
+            })}
+          </div>
+
           <div
             className="grid border-t border-b border-slate-200 bg-blue-50/50 hover:bg-blue-50/70 transition-colors duration-150"
             style={{ gridTemplateColumns: `280px repeat(${dates.length}, 1fr)` }}
@@ -572,6 +613,9 @@ export const RoomTypesGrid = ({
               <div className="flex flex-col">
                 <span className="text-sm font-semibold text-slate-900">
                   Minimum Length of Stay
+                </span>
+                <span className="text-[10px] text-slate-500 font-medium">
+                  Effective values (edits save as hotel scope)
                 </span>
               </div>
             </div>
@@ -678,6 +722,9 @@ export const RoomTypesGrid = ({
               <div className="flex flex-col">
                 <span className="text-sm font-semibold text-slate-900">
                   Maximum Length of Stay
+                </span>
+                <span className="text-[10px] text-slate-500 font-medium">
+                  Effective values (edits save as hotel scope)
                 </span>
               </div>
             </div>
@@ -854,6 +901,9 @@ export const RoomTypesGrid = ({
                 <span className="text-sm font-semibold text-slate-900">
                   Closed to Arrival (CTA)
                 </span>
+                <span className="text-[10px] text-slate-500 font-medium">
+                  Effective values (edits save as hotel scope)
+                </span>
               </div>
             </div>
 
@@ -915,6 +965,9 @@ export const RoomTypesGrid = ({
               <div className="flex flex-col">
                 <span className="text-sm font-semibold text-slate-900">
                   Closed to Departure (CTD)
+                </span>
+                <span className="text-[10px] text-slate-500 font-medium">
+                  Effective values (edits save as hotel scope)
                 </span>
               </div>
             </div>
