@@ -87,7 +87,8 @@ export function RestrictionScopeLegend() {
         );
       })}
       <span className="text-slate-400">
-        Multiple badges = stacked rules (most-restrictive wins)
+        Hotel rules at top · room rules under each room · rate-plan rules under each
+        rate plan. Badges mark which scopes exist that night.
       </span>
     </div>
   );

@@ -205,6 +205,18 @@ interface RoomTypesGridProps {
   showCommonRestrictions?: boolean;
   /** Per-date scopes that have stored inventory_restriction rows. */
   restrictionScopesByDate?: Record<string, import("../services/inventoryService").RestrictionScope[]>;
+  /** Hotel-scope values for the top strip. */
+  hotelRestrictionByDate?: Record<string, import("../type").ScopedRestrictionDay>;
+  /** Room-scope values keyed by roomId → date. */
+  roomRestrictionByRoomDate?: Record<
+    number,
+    Record<string, import("../type").ScopedRestrictionDay>
+  >;
+  /** Rate-plan-scope values keyed by ratePlanId → date. */
+  ratePlanRestrictionByPlanDate?: Record<
+    number,
+    Record<string, import("../type").ScopedRestrictionDay>
+  >;
 }
 
 export const RoomTypesGrid = ({
@@ -239,6 +251,9 @@ export const RoomTypesGrid = ({
   hotelId = null,
   showCommonRestrictions = false,
   restrictionScopesByDate = {},
+  hotelRestrictionByDate = {},
+  roomRestrictionByRoomDate = {},
+  ratePlanRestrictionByPlanDate = {},
 }: RoomTypesGridProps) => {
   // Track local input values as strings: key = `${roomId}-${dateStr}`
   const [localValues, setLocalValues] = useState<Map<string, string>>(new Map());
@@ -477,18 +492,14 @@ export const RoomTypesGrid = ({
     dateStr: string,
     field: "minStay" | "maxStay",
   ): number | null => {
-    const inventoryDay = firstRoom?.days.find((day) => day.date === dateStr);
-    return inventoryDay?.[field] ?? null;
+    return hotelRestrictionByDate[dateStr]?.[field] ?? null;
   };
 
   const getCommonBooleanRestrictionValue = (
     dateStr: string,
     field: "cta" | "ctd",
   ): boolean | null => {
-    const inventoryDay = firstRoom?.days.find((day) => day.date === dateStr) as
-      | ({ cta?: boolean; ctd?: boolean } & Record<string, unknown>)
-      | undefined;
-    const value = inventoryDay?.[field];
+    const value = hotelRestrictionByDate[dateStr]?.[field];
     return typeof value === "boolean" ? value : null;
   };
 
@@ -580,7 +591,7 @@ export const RoomTypesGrid = ({
                   Applied scopes
                 </span>
                 <span className="text-[10px] text-slate-500 font-medium">
-                  H = hotel · R = room · P = rate plan
+                  Scopes present that night · values below are hotel only
                 </span>
               </div>
             </div>
@@ -615,7 +626,7 @@ export const RoomTypesGrid = ({
                   Minimum Length of Stay
                 </span>
                 <span className="text-[10px] text-slate-500 font-medium">
-                  Effective values (edits save as hotel scope)
+                  Hotel scope (edits save as hotel)
                 </span>
               </div>
             </div>
@@ -724,7 +735,7 @@ export const RoomTypesGrid = ({
                   Maximum Length of Stay
                 </span>
                 <span className="text-[10px] text-slate-500 font-medium">
-                  Effective values (edits save as hotel scope)
+                  Hotel scope (edits save as hotel)
                 </span>
               </div>
             </div>
@@ -902,7 +913,7 @@ export const RoomTypesGrid = ({
                   Closed to Arrival (CTA)
                 </span>
                 <span className="text-[10px] text-slate-500 font-medium">
-                  Effective values (edits save as hotel scope)
+                  Hotel scope (edits save as hotel)
                 </span>
               </div>
             </div>
@@ -967,7 +978,7 @@ export const RoomTypesGrid = ({
                   Closed to Departure (CTD)
                 </span>
                 <span className="text-[10px] text-slate-500 font-medium">
-                  Effective values (edits save as hotel scope)
+                  Hotel scope (edits save as hotel)
                 </span>
               </div>
             </div>
@@ -1455,7 +1466,56 @@ export const RoomTypesGrid = ({
           })}
         </div>
 
-        {/* Expanded Content: render existing Rate Plans component (unchanged) */}
+        {showCommonRestrictions && (
+          <div
+            className={`grid border-t border-amber-200/80 bg-amber-50/40 ${theme.expandedBg}`}
+            style={{ gridTemplateColumns: `280px repeat(${dates.length}, 1fr)` }}
+          >
+            <div className="flex items-center gap-2 px-5 py-3 border-r border-amber-200/80">
+              <span className="inline-flex h-4 min-w-4 items-center justify-center rounded border bg-amber-100 text-amber-900 border-amber-200 text-[9px] font-bold">
+                R
+              </span>
+              <div className="flex flex-col min-w-0">
+                <span className="text-xs font-semibold text-slate-800">
+                  Room restrictions
+                </span>
+                <span className="text-[10px] text-slate-500">
+                  Room scope · edit via Bulk Restrictions
+                </span>
+              </div>
+            </div>
+            {dates.map((date, i) => {
+              const dateStr = format(date, "yyyy-MM-dd");
+              const day = roomRestrictionByRoomDate[room.roomId]?.[dateStr];
+              const isSelected = isSameDay(date, activeDate);
+              const parts: string[] = [];
+              if (day?.minStay != null) parts.push(`Min ${day.minStay}`);
+              if (day?.maxStay != null) parts.push(`Max ${day.maxStay}`);
+              if (day?.cta === true) parts.push("CTA");
+              if (day?.ctd === true) parts.push("CTD");
+              return (
+                <div
+                  key={`room-rest-${room.roomId}-${i}`}
+                  className={`border-r border-amber-200/60 last:border-r-0 px-2 py-3 flex flex-col items-center justify-center text-center ${
+                    isSelected ? getSelectedColumnBg(date) : ""
+                  }`}
+                >
+                  {parts.length > 0 ? (
+                    <span className="text-[10px] font-semibold text-amber-900 leading-snug">
+                      {parts.join(" · ")}
+                    </span>
+                  ) : (
+                    <span className="text-[10px] font-medium uppercase tracking-wide text-slate-400">
+                      Not set
+                    </span>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        {/* Expanded Content: rate plans (+ rate-plan scope restrictions when viewing) */}
         {expandedRoomIds.has(room.roomId) && (
           <div className={`border-t border-slate-200 border-l-4 ${theme.accent} ${theme.expandedBg} relative z-0`}>
             <div className="flex items-center gap-2 px-5 pt-3 pb-1">
@@ -1490,7 +1550,9 @@ export const RoomTypesGrid = ({
                 hotelId={hotelId}
                 inventorySection="room-types"
                 inventoryDaysByDate={inventoryDaysByDate}
-                hideRestrictions
+                hideRestrictions={!showCommonRestrictions}
+                ratePlanRestrictionByPlanDate={ratePlanRestrictionByPlanDate}
+                restrictionsReadOnly={showCommonRestrictions}
               />
             ) : (
               <div className="px-6 py-4 text-sm font-medium text-slate-500">

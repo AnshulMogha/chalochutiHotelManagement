@@ -12,7 +12,7 @@
  * - Only one room expanded at a time (accordion behavior)
  */
 
-import { useMemo, useState, useRef } from "react";
+import { useEffect, useMemo, useState, useRef } from "react";
 import { useNavigate } from "react-router";
 import { ROUTES } from "@/constants";
 import type { KeyboardEvent, MouseEvent } from "react";
@@ -292,6 +292,13 @@ interface RatePlansGridProps {
       maxStay: number | null;
     }
   >;
+  /** Rate-plan-scope restriction rows (preferred over inventoryDaysByDate). */
+  ratePlanRestrictionByPlanDate?: Record<
+    number,
+    Record<string, import("../type").ScopedRestrictionDay>
+  >;
+  /** When true, restriction cells are view-only (edit via Bulk Restrictions). */
+  restrictionsReadOnly?: boolean;
 }
 
 export const RatePlansGrid = ({
@@ -316,6 +323,8 @@ export const RatePlansGrid = ({
   inventorySection = "rate-plans",
   hideRestrictions = false,
   inventoryDaysByDate,
+  ratePlanRestrictionByPlanDate = {},
+  restrictionsReadOnly = false,
 }: RatePlansGridProps) => {
   const navigate = useNavigate();
   const [slavesDialogState, setSlavesDialogState] = useState<{
@@ -350,6 +359,22 @@ export const RatePlansGrid = ({
     const minAge = freeMaxAge + 1;
     return `${baseLabel} (${minAge} – ${paidMaxAge} years)`;
   };
+
+  // When viewing scoped restrictions from Room Types, open the Restrictions panel by default.
+  useEffect(() => {
+    if (!restrictionsReadOnly || hideRestrictions) return;
+    const nextExpanded = new Set<string>();
+    const nextSelected = new Map<string, "extra-rates" | "restrictions">();
+    for (const room of rooms) {
+      for (const plan of room.ratePlans ?? []) {
+        const key = `${plan.ratePlanId}-${room.roomId}`;
+        nextExpanded.add(key);
+        nextSelected.set(key, "restrictions");
+      }
+    }
+    setExpandedRateRestrictions(nextExpanded);
+    setSelectedOption(nextSelected);
+  }, [restrictionsReadOnly, hideRestrictions, rooms]);
 
   // Accordion state: only one room expanded at a time
   const [expandedRoomId, setExpandedRoomId] = useState<number | null>(null);
@@ -516,11 +541,17 @@ export const RatePlansGrid = ({
     if (field === "paidChildCharge") return dayData?.paidChildCharge ?? 0;
     if (field === "minStay")
       return (
-        inventoryDaysByDate?.[dateStr]?.minStay ?? dayData?.minStay ?? null
+        ratePlanRestrictionByPlanDate[ratePlanId]?.[dateStr]?.minStay ??
+        inventoryDaysByDate?.[dateStr]?.minStay ??
+        dayData?.minStay ??
+        null
       );
     if (field === "maxStay")
       return (
-        inventoryDaysByDate?.[dateStr]?.maxStay ?? dayData?.maxStay ?? null
+        ratePlanRestrictionByPlanDate[ratePlanId]?.[dateStr]?.maxStay ??
+        inventoryDaysByDate?.[dateStr]?.maxStay ??
+        dayData?.maxStay ??
+        null
       );
     if (field === "cutoffTime") return dayData?.cutoffTime ?? null;
     return 0;
@@ -2003,6 +2034,11 @@ export const RatePlansGrid = ({
                                 <span className="text-sm font-semibold text-slate-900">
                                   Minimum Length of Stay
                                 </span>
+                                {restrictionsReadOnly ? (
+                                  <span className="text-[10px] text-slate-500 font-medium">
+                                    Rate-plan scope · edit via Bulk Restrictions
+                                  </span>
+                                ) : null}
                               </div>
                             </div>
 
@@ -2036,7 +2072,9 @@ export const RatePlansGrid = ({
                                 activeEdit?.roomId === room.roomId &&
                                 activeEdit?.date === dateStr;
                               const canEdit =
-                                isSelected && (!isLocked || isThisCellEdited);
+                                !restrictionsReadOnly &&
+                                isSelected &&
+                                (!isLocked || isThisCellEdited);
 
                               return (
                                 <div
@@ -2240,7 +2278,9 @@ export const RatePlansGrid = ({
                                 activeEdit?.roomId === room.roomId &&
                                 activeEdit?.date === dateStr;
                               const canEdit =
-                                isSelected && (!isLocked || isThisCellEdited);
+                                !restrictionsReadOnly &&
+                                isSelected &&
+                                (!isLocked || isThisCellEdited);
 
                               return (
                                 <div
@@ -2436,7 +2476,9 @@ export const RatePlansGrid = ({
                                 activeEdit?.roomId === room.roomId &&
                                 activeEdit?.date === dateStr;
                               const canEdit =
-                                isSelected && (!isLocked || isThisCellEdited);
+                                !restrictionsReadOnly &&
+                                isSelected &&
+                                (!isLocked || isThisCellEdited);
 
                               return (
                                 <div

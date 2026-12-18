@@ -8,7 +8,12 @@ import { NavigationTabs } from "./inventoryComponents/NavigationTabs";
 import { RoomTypesGrid } from "./inventoryComponents/RoomTypesGrid";
 import { SaveCancelButtons } from "./inventoryComponents/SaveCancelButtons";
 import { TAB_OPTIONS } from "@/data/dummyData";
-import type { InventoryDay, InventoryRoom, RatesRoom } from "./type";
+import type {
+  InventoryDay,
+  InventoryRoom,
+  RatesRoom,
+  ScopedRestrictionDay,
+} from "./type";
 import {
   inventoryService,
   type RestrictionScope,
@@ -116,10 +121,21 @@ export default function Layout() {
   const [activeDate, setActiveDate] = useState(today);
   const [isBulkUpdateDropdownOpen, setIsBulkUpdateDropdownOpen] = useState(false);
   const [showCommonRestrictions, setShowCommonRestrictions] = useState(false);
-  /** date (yyyy-MM-dd) → scopes that have stored restriction rows */
+  /** date → scopes present that night (any room/plan) */
   const [restrictionScopesByDate, setRestrictionScopesByDate] = useState<
     Record<string, RestrictionScope[]>
   >({});
+  /** Hotel-scope fields by date (top strip). */
+  const [hotelRestrictionByDate, setHotelRestrictionByDate] = useState<
+    Record<string, ScopedRestrictionDay>
+  >({});
+  /** Room-scope fields: roomId → date → values. */
+  const [roomRestrictionByRoomDate, setRoomRestrictionByRoomDate] = useState<
+    Record<number, Record<string, ScopedRestrictionDay>>
+  >({});
+  /** Rate-plan-scope fields: ratePlanId → date → values. */
+  const [ratePlanRestrictionByPlanDate, setRatePlanRestrictionByPlanDate] =
+    useState<Record<number, Record<string, ScopedRestrictionDay>>>({});
   const [isLinkRatePlansOpen, setIsLinkRatePlansOpen] = useState(false);
   const [linkSheetApiError, setLinkSheetApiError] = useState<string | null>(
     null,
@@ -437,6 +453,9 @@ export default function Layout() {
   const refreshRestrictionScopes = useCallback(async () => {
     if (!hotelId || !showCommonRestrictions) {
       setRestrictionScopesByDate({});
+      setHotelRestrictionByDate({});
+      setRoomRestrictionByRoomDate({});
+      setRatePlanRestrictionByPlanDate({});
       return;
     }
     try {
@@ -445,14 +464,55 @@ export default function Layout() {
         fromDate,
         toDate,
       );
-      const next: Record<string, RestrictionScope[]> = {};
+      const nextScopes: Record<string, RestrictionScope[]> = {};
+      const nextHotel: Record<string, ScopedRestrictionDay> = {};
+      const nextRoom: Record<number, Record<string, ScopedRestrictionDay>> = {};
+      const nextPlan: Record<number, Record<string, ScopedRestrictionDay>> = {};
+
+      const toScoped = (layer: {
+        minStay?: number | null;
+        maxStay?: number | null;
+        closeToArrival?: boolean | null;
+        closeToDeparture?: boolean | null;
+      }): ScopedRestrictionDay => ({
+        minStay: layer.minStay ?? null,
+        maxStay: layer.maxStay ?? null,
+        cta:
+          typeof layer.closeToArrival === "boolean"
+            ? layer.closeToArrival
+            : null,
+        ctd:
+          typeof layer.closeToDeparture === "boolean"
+            ? layer.closeToDeparture
+            : null,
+      });
+
       for (const night of breakdown.nights ?? []) {
-        next[night.date] = night.scopesPresent ?? [];
+        nextScopes[night.date] = night.scopesPresent ?? [];
+        for (const layer of night.layers ?? []) {
+          if (layer.scope === "HOTEL") {
+            nextHotel[night.date] = toScoped(layer);
+          } else if (layer.scope === "ROOM" && layer.roomId != null) {
+            if (!nextRoom[layer.roomId]) nextRoom[layer.roomId] = {};
+            nextRoom[layer.roomId][night.date] = toScoped(layer);
+          } else if (
+            layer.scope === "ROOM_RATE_PLAN" &&
+            layer.ratePlanId != null
+          ) {
+            if (!nextPlan[layer.ratePlanId]) nextPlan[layer.ratePlanId] = {};
+            nextPlan[layer.ratePlanId][night.date] = toScoped(layer);
+          }
+        }
       }
-      setRestrictionScopesByDate(next);
+      setRestrictionScopesByDate(nextScopes);
+      setHotelRestrictionByDate(nextHotel);
+      setRoomRestrictionByRoomDate(nextRoom);
+      setRatePlanRestrictionByPlanDate(nextPlan);
     } catch {
-      // Non-blocking: values still show from calendar dual-write
       setRestrictionScopesByDate({});
+      setHotelRestrictionByDate({});
+      setRoomRestrictionByRoomDate({});
+      setRatePlanRestrictionByPlanDate({});
     }
   }, [hotelId, showCommonRestrictions, fromDate, toDate]);
 
@@ -874,26 +934,25 @@ export default function Layout() {
   ) => {
     if (isReadOnly) return;
 
-    setRooms((prev) =>
-      prev.map((room) =>
-        room.roomId !== roomId
-          ? room
-          : {
-              ...room,
-              days: room.days.map((day) =>
-                day.date !== date
-                  ? day
-                  : {
-                      ...day,
-                      ...(patch.minStay !== undefined && { minStay: patch.minStay }),
-                      ...(patch.maxStay !== undefined && { maxStay: patch.maxStay }),
-                      ...(patch.cta !== undefined && { cta: patch.cta }),
-                      ...(patch.ctd !== undefined && { ctd: patch.ctd }),
-                    },
-              ),
-            },
-      ),
-    );
+    setHotelRestrictionByDate((prev) => {
+      const current = prev[date] ?? {
+        minStay: null,
+        maxStay: null,
+        cta: null,
+        ctd: null,
+      };
+      return {
+        ...prev,
+        [date]: {
+          minStay:
+            patch.minStay !== undefined ? patch.minStay : current.minStay,
+          maxStay:
+            patch.maxStay !== undefined ? patch.maxStay : current.maxStay,
+          cta: patch.cta !== undefined ? patch.cta : current.cta,
+          ctd: patch.ctd !== undefined ? patch.ctd : current.ctd,
+        },
+      };
+    });
 
     setActiveRestrictionEdit((prev) => ({
       roomId,
@@ -1013,39 +1072,35 @@ export default function Layout() {
     ctd?: boolean,
   ) => {
     if (!hotelId) return;
-    const inventoryRoom = rooms.find((room) => room.roomId === roomId);
-    const inventoryDay = inventoryRoom?.days.find((day) => day.date === date);
-    if (!inventoryDay) return;
+    const hotelDay = hotelRestrictionByDate[date] ?? {
+      minStay: null,
+      maxStay: null,
+      cta: null,
+      ctd: null,
+    };
 
     try {
-      // Common "View Restriction" strip is hotel-scope (most-restrictive merge base).
       await inventoryService.bulkUpdateRestrictions(
         hotelId,
         {
           from: date,
           to: date,
-          cta: cta !== undefined ? cta : inventoryDay.cta,
-          ctd: ctd !== undefined ? ctd : inventoryDay.ctd,
-          minStay: minStay !== undefined ? minStay : inventoryDay.minStay ?? null,
-          maxStay: maxStay !== undefined ? maxStay : inventoryDay.maxStay ?? null,
+          cta: cta !== undefined ? cta : hotelDay.cta,
+          ctd: ctd !== undefined ? ctd : hotelDay.ctd,
+          minStay: minStay !== undefined ? minStay : hotelDay.minStay,
+          maxStay: maxStay !== undefined ? maxStay : hotelDay.maxStay,
         },
         { scope: "HOTEL" },
       );
 
-      const refreshed = await inventoryService.getCalendar(
-        hotelId,
-        fromDate,
-        toDate,
-      );
-      setRooms(refreshed);
-      originalRoomsRef.current = JSON.parse(JSON.stringify(refreshed));
       setActiveRestrictionEdit(null);
       await refreshRestrictionScopes();
-      showToast("Restrictions updated successfully", "success");
+      showToast("Hotel restrictions updated successfully", "success");
     } catch (error: unknown) {
       const errorMessage =
         error instanceof Error ? error.message : "Failed to update restrictions";
       showToast(errorMessage, "error");
+      await refreshRestrictionScopes();
     }
   };
 
@@ -1346,6 +1401,9 @@ export default function Layout() {
                   hotelId={hotelId}
                   showCommonRestrictions={showCommonRestrictions}
                   restrictionScopesByDate={restrictionScopesByDate}
+                  hotelRestrictionByDate={hotelRestrictionByDate}
+                  roomRestrictionByRoomDate={roomRestrictionByRoomDate}
+                  ratePlanRestrictionByPlanDate={ratePlanRestrictionByPlanDate}
                 />
               </div>
             ) : (
