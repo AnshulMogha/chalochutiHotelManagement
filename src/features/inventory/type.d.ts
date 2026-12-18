@@ -39,6 +39,14 @@ export interface InventoryDay {
   bookingCutoffTime: string | null;
 }
 
+/** One night of stored restriction fields at a single scope (hotel / room / rate plan). */
+export interface ScopedRestrictionDay {
+  minStay: number | null;
+  maxStay: number | null;
+  cta: boolean | null;
+  ctd: boolean | null;
+}
+
 export interface InventoryRoom {
   roomId: number;
   roomName: string;
