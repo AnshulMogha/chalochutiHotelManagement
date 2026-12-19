@@ -839,6 +839,11 @@ const getNavItems = (user: User | null): NavItem[] => {
               path: ROUTES.ROOM_INVENTORY.LIST,
               icon: IndianRupee,
             },
+            {
+              label: "Restrictions",
+              path: ROUTES.ROOM_INVENTORY.RESTRICTIONS,
+              icon: ListChecks,
+            },
           ]
         : []),
       ...(canViewModule(user, "BOOKINGS")
@@ -957,6 +962,11 @@ const getNavItems = (user: User | null): NavItem[] => {
               label: "Rate and Inventory",
               path: ROUTES.ROOM_INVENTORY.LIST,
               icon: IndianRupee,
+            },
+            {
+              label: "Restrictions",
+              path: ROUTES.ROOM_INVENTORY.RESTRICTIONS,
+              icon: ListChecks,
             },
           ]
         : []),

@@ -6,6 +6,7 @@ import { AlertTriangle, ChevronDown, Eye, EyeOff } from "lucide-react";
 import { DateSelector } from "./inventoryComponents/DateSelector";
 import { NavigationTabs } from "./inventoryComponents/NavigationTabs";
 import { RoomTypesGrid } from "./inventoryComponents/RoomTypesGrid";
+import { RestrictionsSplitView } from "./inventoryComponents/RestrictionsSplitView";
 import { SaveCancelButtons } from "./inventoryComponents/SaveCancelButtons";
 import { TAB_OPTIONS } from "@/data/dummyData";
 import type {
@@ -133,9 +134,11 @@ export default function Layout() {
   const [roomRestrictionByRoomDate, setRoomRestrictionByRoomDate] = useState<
     Record<number, Record<string, ScopedRestrictionDay>>
   >({});
-  /** Rate-plan-scope fields: ratePlanId → date → values. */
-  const [ratePlanRestrictionByPlanDate, setRatePlanRestrictionByPlanDate] =
-    useState<Record<number, Record<string, ScopedRestrictionDay>>>({});
+  /** Rate-plan-scope fields: roomId → ratePlanId → date → values. */
+  const [ratePlanRestrictionByRoomPlanDate, setRatePlanRestrictionByRoomPlanDate] =
+    useState<
+      Record<number, Record<number, Record<string, ScopedRestrictionDay>>>
+    >({});
   const [isLinkRatePlansOpen, setIsLinkRatePlansOpen] = useState(false);
   const [linkSheetApiError, setLinkSheetApiError] = useState<string | null>(
     null,
@@ -449,13 +452,17 @@ export default function Layout() {
   // Calculate date range: fromDate = baseDate, toDate = baseDate + 6 days
   const fromDate = useMemo(() => format(baseDate, "yyyy-MM-dd"), [baseDate]);
   const toDate = useMemo(() => format(addDays(baseDate, 6), "yyyy-MM-dd"), [baseDate]);
+  const restrictionDates = useMemo(
+    () => Array.from({ length: 7 }, (_, i) => addDays(baseDate, i)),
+    [baseDate],
+  );
 
   const refreshRestrictionScopes = useCallback(async () => {
     if (!hotelId || !showCommonRestrictions) {
       setRestrictionScopesByDate({});
       setHotelRestrictionByDate({});
       setRoomRestrictionByRoomDate({});
-      setRatePlanRestrictionByPlanDate({});
+      setRatePlanRestrictionByRoomPlanDate({});
       return;
     }
     try {
@@ -467,13 +474,20 @@ export default function Layout() {
       const nextScopes: Record<string, RestrictionScope[]> = {};
       const nextHotel: Record<string, ScopedRestrictionDay> = {};
       const nextRoom: Record<number, Record<string, ScopedRestrictionDay>> = {};
-      const nextPlan: Record<number, Record<string, ScopedRestrictionDay>> = {};
+      const nextPlan: Record<
+        number,
+        Record<number, Record<string, ScopedRestrictionDay>>
+      > = {};
 
       const toScoped = (layer: {
         minStay?: number | null;
         maxStay?: number | null;
         closeToArrival?: boolean | null;
         closeToDeparture?: boolean | null;
+        sellStatus?: string | null;
+        cutoffType?: ScopedRestrictionDay["cutoffType"];
+        cutoffHours?: number | null;
+        bookingCutoffTime?: string | null;
       }): ScopedRestrictionDay => ({
         minStay: layer.minStay ?? null,
         maxStay: layer.maxStay ?? null,
@@ -485,6 +499,10 @@ export default function Layout() {
           typeof layer.closeToDeparture === "boolean"
             ? layer.closeToDeparture
             : null,
+        sellStatus: layer.sellStatus ?? null,
+        cutoffType: layer.cutoffType ?? null,
+        cutoffHours: layer.cutoffHours ?? null,
+        bookingCutoffTime: layer.bookingCutoffTime ?? null,
       });
 
       for (const night of breakdown.nights ?? []) {
@@ -497,22 +515,27 @@ export default function Layout() {
             nextRoom[layer.roomId][night.date] = toScoped(layer);
           } else if (
             layer.scope === "ROOM_RATE_PLAN" &&
+            layer.roomId != null &&
             layer.ratePlanId != null
           ) {
-            if (!nextPlan[layer.ratePlanId]) nextPlan[layer.ratePlanId] = {};
-            nextPlan[layer.ratePlanId][night.date] = toScoped(layer);
+            if (!nextPlan[layer.roomId]) nextPlan[layer.roomId] = {};
+            if (!nextPlan[layer.roomId][layer.ratePlanId]) {
+              nextPlan[layer.roomId][layer.ratePlanId] = {};
+            }
+            nextPlan[layer.roomId][layer.ratePlanId][night.date] =
+              toScoped(layer);
           }
         }
       }
       setRestrictionScopesByDate(nextScopes);
       setHotelRestrictionByDate(nextHotel);
       setRoomRestrictionByRoomDate(nextRoom);
-      setRatePlanRestrictionByPlanDate(nextPlan);
+      setRatePlanRestrictionByRoomPlanDate(nextPlan);
     } catch {
       setRestrictionScopesByDate({});
       setHotelRestrictionByDate({});
       setRoomRestrictionByRoomDate({});
-      setRatePlanRestrictionByPlanDate({});
+      setRatePlanRestrictionByRoomPlanDate({});
     }
   }, [hotelId, showCommonRestrictions, fromDate, toDate]);
 
@@ -700,6 +723,11 @@ export default function Layout() {
       );
     }
   }, [hotelId, fromDate, toDate, currentCustomerType, showToast]);
+
+  // Restriction view starts with rooms collapsed; hotel rules stay visible.
+  useEffect(() => {
+    if (showCommonRestrictions) setExpandedRoomIds(new Set());
+  }, [showCommonRestrictions]);
 
   const toggleRoomExpand = (roomId: number) => {
     const shouldExpand = !expandedRoomIds.has(roomId);
@@ -940,10 +968,15 @@ export default function Layout() {
         maxStay: null,
         cta: null,
         ctd: null,
+        sellStatus: null,
+        cutoffType: null,
+        cutoffHours: null,
+        bookingCutoffTime: null,
       };
       return {
         ...prev,
         [date]: {
+          ...current,
           minStay:
             patch.minStay !== undefined ? patch.minStay : current.minStay,
           maxStay:
@@ -1077,6 +1110,10 @@ export default function Layout() {
       maxStay: null,
       cta: null,
       ctd: null,
+      sellStatus: null,
+      cutoffType: null,
+      cutoffHours: null,
+      bookingCutoffTime: null,
     };
 
     try {
@@ -1359,7 +1396,19 @@ export default function Layout() {
               />
             </div>
 
-            {isLoading ? (
+            {showCommonRestrictions && hotelId ? (
+              <div className="mt-4">
+                <RestrictionsSplitView
+                  hotelId={hotelId}
+                  fromDate={fromDate}
+                  toDate={toDate}
+                  dates={restrictionDates}
+                  customerType={currentCustomerType}
+                  canEdit={!isReadOnly}
+                  showToast={showToast}
+                />
+              </div>
+            ) : isLoading ? (
               <div className="flex items-center justify-center py-12">
                 <span className="text-gray-500">
                   {activeSidebarSection === "room-types" 
@@ -1399,11 +1448,13 @@ export default function Layout() {
                   onOpenLinkRatePlans={openLinkRatePlansFromGrid}
                   calendarIsLinkEnable={ratesCalendarIsLinkEnable}
                   hotelId={hotelId}
-                  showCommonRestrictions={showCommonRestrictions}
+                  showCommonRestrictions={false}
                   restrictionScopesByDate={restrictionScopesByDate}
                   hotelRestrictionByDate={hotelRestrictionByDate}
                   roomRestrictionByRoomDate={roomRestrictionByRoomDate}
-                  ratePlanRestrictionByPlanDate={ratePlanRestrictionByPlanDate}
+                  ratePlanRestrictionByRoomPlanDate={
+                    ratePlanRestrictionByRoomPlanDate
+                  }
                 />
               </div>
             ) : (

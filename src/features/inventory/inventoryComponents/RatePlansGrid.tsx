@@ -48,6 +48,7 @@ import type {
   RatePlanLinkRole,
 } from "../type";
 import { RatePlanSlavesDialog } from "./RatePlanSlavesDialog";
+import { ScopedRestrictionRows } from "./ScopedRestrictionRows";
 import {
   getDayData,
   formatTimeForInput,
@@ -284,20 +285,12 @@ interface RatePlansGridProps {
   /** Inventory section the grid is rendered in; used for back navigation from single-day rate. */
   inventorySection?: "room-types" | "rate-plans";
   hideRestrictions?: boolean;
-  /** Optional inventory restrictions source for embedded room inventory view. */
-  inventoryDaysByDate?: Record<
-    string,
-    {
-      minStay: number | null;
-      maxStay: number | null;
-    }
-  >;
-  /** Rate-plan-scope restriction rows (preferred over inventoryDaysByDate). */
-  ratePlanRestrictionByPlanDate?: Record<
+  /** Rate-plan-scope restriction rows keyed by roomId → ratePlanId → date. */
+  ratePlanRestrictionByRoomPlanDate?: Record<
     number,
-    Record<string, import("../type").ScopedRestrictionDay>
+    Record<number, Record<string, import("../type").ScopedRestrictionDay>>
   >;
-  /** When true, restriction cells are view-only (edit via Bulk Restrictions). */
+  /** When true, show only rate-plan-scope restrictions (no rates). */
   restrictionsReadOnly?: boolean;
 }
 
@@ -322,8 +315,7 @@ export const RatePlansGrid = ({
   hotelId = null,
   inventorySection = "rate-plans",
   hideRestrictions = false,
-  inventoryDaysByDate,
-  ratePlanRestrictionByPlanDate = {},
+  ratePlanRestrictionByRoomPlanDate = {},
   restrictionsReadOnly = false,
 }: RatePlansGridProps) => {
   const navigate = useNavigate();
@@ -360,21 +352,25 @@ export const RatePlansGrid = ({
     return `${baseLabel} (${minAge} – ${paidMaxAge} years)`;
   };
 
-  // When viewing scoped restrictions from Room Types, open the Restrictions panel by default.
+  const [expandedRestrictionPlans, setExpandedRestrictionPlans] = useState<
+    Set<string>
+  >(new Set());
+
   useEffect(() => {
-    if (!restrictionsReadOnly || hideRestrictions) return;
-    const nextExpanded = new Set<string>();
-    const nextSelected = new Map<string, "extra-rates" | "restrictions">();
-    for (const room of rooms) {
-      for (const plan of room.ratePlans ?? []) {
-        const key = `${plan.ratePlanId}-${room.roomId}`;
-        nextExpanded.add(key);
-        nextSelected.set(key, "restrictions");
-      }
+    if (!restrictionsReadOnly || hideRestrictions) {
+      setExpandedRestrictionPlans(new Set());
     }
-    setExpandedRateRestrictions(nextExpanded);
-    setSelectedOption(nextSelected);
   }, [restrictionsReadOnly, hideRestrictions, rooms]);
+
+  const toggleRestrictionPlan = (ratePlanId: number, roomId: number) => {
+    const key = `${ratePlanId}-${roomId}`;
+    setExpandedRestrictionPlans((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  };
 
   // Accordion state: only one room expanded at a time
   const [expandedRoomId, setExpandedRoomId] = useState<number | null>(null);
@@ -540,19 +536,9 @@ export const RatePlansGrid = ({
     if (field === "extraAdultCharge") return dayData?.extraAdultCharge ?? 0;
     if (field === "paidChildCharge") return dayData?.paidChildCharge ?? 0;
     if (field === "minStay")
-      return (
-        ratePlanRestrictionByPlanDate[ratePlanId]?.[dateStr]?.minStay ??
-        inventoryDaysByDate?.[dateStr]?.minStay ??
-        dayData?.minStay ??
-        null
-      );
+      return dayData?.minStay ?? null;
     if (field === "maxStay")
-      return (
-        ratePlanRestrictionByPlanDate[ratePlanId]?.[dateStr]?.maxStay ??
-        inventoryDaysByDate?.[dateStr]?.maxStay ??
-        dayData?.maxStay ??
-        null
-      );
+      return dayData?.maxStay ?? null;
     if (field === "cutoffTime") return dayData?.cutoffTime ?? null;
     return 0;
   };
@@ -812,9 +798,49 @@ export const RatePlansGrid = ({
                   >
                     {/* Rate Plan Header */}
                     <div
-                      className={`${planTheme.headerBg} border-b border-slate-200 px-6 py-3`}
+                      className={`${planTheme.headerBg} border-b border-slate-200 px-6 py-3 ${
+                        restrictionsReadOnly ? "cursor-pointer" : ""
+                      }`}
+                      onClick={
+                        restrictionsReadOnly
+                          ? () =>
+                              toggleRestrictionPlan(
+                                ratePlan.ratePlanId,
+                                room.roomId,
+                              )
+                          : undefined
+                      }
                     >
                       <div className="flex items-center gap-2 flex-wrap">
+                        {restrictionsReadOnly ? (
+                          <button
+                            type="button"
+                            className="shrink-0 w-7 h-7 flex items-center justify-center rounded-full bg-white border border-slate-200 text-slate-600 hover:bg-slate-50"
+                            aria-label={
+                              expandedRestrictionPlans.has(
+                                `${ratePlan.ratePlanId}-${room.roomId}`,
+                              )
+                                ? "Collapse rate plan restrictions"
+                                : "Expand rate plan restrictions"
+                            }
+                            onClick={(e) => {
+                              e.preventDefault();
+                              e.stopPropagation();
+                              toggleRestrictionPlan(
+                                ratePlan.ratePlanId,
+                                room.roomId,
+                              );
+                            }}
+                          >
+                            {expandedRestrictionPlans.has(
+                              `${ratePlan.ratePlanId}-${room.roomId}`,
+                            ) ? (
+                              <ChevronDown className="w-4 h-4" />
+                            ) : (
+                              <ChevronRight className="w-4 h-4" />
+                            )}
+                          </button>
+                        ) : null}
                         <span
                           className={`shrink-0 w-3 h-3 rounded-full ${planTheme.dot}`}
                           aria-hidden="true"
@@ -824,7 +850,8 @@ export const RatePlansGrid = ({
                             ? `${ratePlan.ratePlanName} (${ratePlan.plan_code})`
                             : ratePlan.ratePlanName}
                         </span>
-                        {onOpenLinkRatePlans &&
+                        {!restrictionsReadOnly &&
+                          onOpenLinkRatePlans &&
                           isLinkAllowedForRoomAndCalendar(
                             calendarIsLinkEnable,
                             room,
@@ -917,7 +944,7 @@ export const RatePlansGrid = ({
                             )}
                           </>
                         )}
-                        {hotelId ? (
+                        {!restrictionsReadOnly && hotelId ? (
                           <button
                             type="button"
                             aria-label="Add single day derived rate for this rate plan"
@@ -955,13 +982,15 @@ export const RatePlansGrid = ({
                         <AlertTriangle className="w-4 h-4 text-amber-600" />
                       )} */}
                       </div>
-                      {hasMissingRates && (
+                      {!restrictionsReadOnly && hasMissingRates && (
                         <p className="text-xs text-amber-700 mt-1">
                           Some dates have missing base rates
                         </p>
                       )}
                     </div>
 
+                    {!restrictionsReadOnly && (
+                    <>
                     {/* Base Rate Row */}
                     <div
                       className="grid bg-white hover:bg-slate-50/30 transition-colors duration-150"
@@ -1422,7 +1451,11 @@ export const RatePlansGrid = ({
                         })}
                       </div>
                     )}
+                    </>
+                    )}
 
+                    {!restrictionsReadOnly && (
+                    <>
                     {/* Rate and Restrictions Button with Dropdown */}
                     <div
                       className={`border-t border-slate-200 bg-slate-50/30`}
@@ -2012,9 +2045,37 @@ export const RatePlansGrid = ({
                         )}
                       </>
                     )}
+                    </>
+                    )}
+
+                    {restrictionsReadOnly &&
+                      !hideRestrictions &&
+                      expandedRestrictionPlans.has(
+                        `${ratePlan.ratePlanId}-${room.roomId}`,
+                      ) && (
+                      <ScopedRestrictionRows
+                        dates={dates}
+                        activeDate={activeDate}
+                        title={`Rate plan restrictions · ${
+                          ratePlan.plan_code
+                            ? `${ratePlan.ratePlanName} (${ratePlan.plan_code})`
+                            : ratePlan.ratePlanName
+                        }`}
+                        subtitle="Rate-plan scope only · edit via Bulk Restrictions"
+                        badge="P"
+                        badgeClassName="bg-emerald-100 text-emerald-900 border-emerald-200"
+                        getDay={(dateStr) =>
+                          ratePlanRestrictionByRoomPlanDate[room.roomId]?.[
+                            ratePlan.ratePlanId
+                          ]?.[dateStr]
+                        }
+                        getSelectedColumnBg={getSelectedColumnBg}
+                      />
+                    )}
 
                     {/* Restrictions Rows */}
-                    {!hideRestrictions &&
+                    {!restrictionsReadOnly &&
+                      !hideRestrictions &&
                       selectedOption.get(
                         `${ratePlan.ratePlanId}-${room.roomId}`,
                       ) === "restrictions" && (

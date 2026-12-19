@@ -87,8 +87,8 @@ export function RestrictionScopeLegend() {
         );
       })}
       <span className="text-slate-400">
-        Hotel rules at top · room rules under each room · rate-plan rules under each
-        rate plan. Badges mark which scopes exist that night.
+        Hotel rules stay open at top. Expand a room to see room rules, then expand a
+        rate plan for its rules. Each row shows only that scope.
       </span>
     </div>
   );

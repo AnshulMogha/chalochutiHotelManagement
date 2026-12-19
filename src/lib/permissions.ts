@@ -143,6 +143,7 @@ export function getModuleFromPath(pathname: string): PermissionModule | null {
     pathname === "/inventory/room-types" ||
     pathname === "/inventory/rate-plans" ||
     pathname === "/inventory/bulk-update" ||
+    pathname === "/inventory/restrictions" ||
     pathname === "/hotel/rates/add-single-derived" ||
     pathname === "/rates/bulk-update" ||
     pathname === ROUTES.RATE_INVENTORY.MISSING_RATES ||

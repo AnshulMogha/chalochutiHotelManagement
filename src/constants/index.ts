@@ -101,6 +101,7 @@ export const ROUTES = {
   ROOM_INVENTORY: {
     LIST: "/inventory/room-types",
     BULK_UPDATE: "/inventory/bulk-update",
+    RESTRICTIONS: "/inventory/restrictions",
   },
   RATE_INVENTORY: {
     LIST: "/inventory/rate-plans",

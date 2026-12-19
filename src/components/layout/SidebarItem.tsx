@@ -38,7 +38,9 @@ export function SidebarItem({ item, isOpen, onToggle }: SidebarItemProps) {
 
   const isInventoryRoute = (path: string) => {
     return (
-      path === ROUTES.ROOM_INVENTORY.LIST || path === ROUTES.RATE_INVENTORY.LIST
+      path === ROUTES.ROOM_INVENTORY.LIST ||
+      path === ROUTES.RATE_INVENTORY.LIST ||
+      path === ROUTES.ROOM_INVENTORY.RESTRICTIONS
     );
   };
 

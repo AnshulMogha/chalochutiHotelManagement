@@ -45,6 +45,10 @@ export interface ScopedRestrictionDay {
   maxStay: number | null;
   cta: boolean | null;
   ctd: boolean | null;
+  sellStatus: string | null;
+  cutoffType: InventoryCutoffType | null;
+  cutoffHours: number | null;
+  bookingCutoffTime: string | null;
 }
 
 export interface InventoryRoom {
