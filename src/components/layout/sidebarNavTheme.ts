@@ -130,6 +130,15 @@ const NAV_ICON_THEMES: Record<string, NavIconTheme> = {
     row: "bg-teal-500/28",
     rowHover: "hover:bg-teal-500/18",
   },
+  [ROUTES.ROOM_INVENTORY.RESTRICTIONS]: {
+    chip: "bg-teal-500/35",
+    chipActive: "bg-teal-500/52 ring-1 ring-teal-400/65",
+    icon: "text-teal-100",
+    iconActive: "text-teal-50",
+    accent: "bg-teal-400",
+    row: "bg-teal-500/28",
+    rowHover: "hover:bg-teal-500/18",
+  },
   [ROUTES.BOOKINGS.LIST]: {
     chip: "bg-purple-500/35",
     chipActive: "bg-purple-500/52 ring-1 ring-purple-400/65",

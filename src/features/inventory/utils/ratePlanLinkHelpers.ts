@@ -8,8 +8,43 @@ type SlaveLinkSource = Pick<RoomRatePlan, "ratePlanLink" | "isSlave"> & {
   role?: string | null;
 };
 
+function normalizeCustomerType(value?: string | null): string {
+  return (value ?? "").trim().toUpperCase();
+}
+
+function linkAppliesToCustomerType(
+  linkCustomerType: string | undefined,
+  selectedCustomerType: string,
+): boolean {
+  const linkType = normalizeCustomerType(linkCustomerType);
+  if (!linkType) return true;
+  return linkType === normalizeCustomerType(selectedCustomerType);
+}
+
+/** Master link that applies to the selected customer type, if any. */
+export function getLinkedMasterForCustomerType(
+  ratePlan: SlaveLinkSource,
+  customerType?: string,
+): RatePlanLinkPeer | undefined {
+  const masters = ratePlan.ratePlanLink?.masters ?? [];
+  if (!customerType) return masters[0];
+  return masters.find((master) =>
+    linkAppliesToCustomerType(master.customerType, customerType),
+  );
+}
+
 /** When true, this rate plan is a linked slave; its rates are derived from the master plan. */
-export function isSlaveLinkedRatePlan(ratePlan: SlaveLinkSource): boolean {
+export function isSlaveLinkedRatePlan(
+  ratePlan: SlaveLinkSource,
+  customerType?: string,
+): boolean {
+  const masters = ratePlan.ratePlanLink?.masters ?? [];
+  if (customerType && masters.length > 0) {
+    return masters.some((master) =>
+      linkAppliesToCustomerType(master.customerType, customerType),
+    );
+  }
+
   const role = (ratePlan.role ?? ratePlan.ratePlanLink?.role)?.toUpperCase();
   if (role === "SLAVE") return true;
   if (role === "MASTER" || role === "BOTH") return false;
@@ -48,6 +83,7 @@ export interface RatePlanLinkDisplayMeta {
 export function buildRatePlanLinkMetaMap(
   hotelRatePlans: HotelRatePlanListItem[],
   roomUuidByNumericId: Record<number, string> = {},
+  customerType?: string,
 ): Map<string, RatePlanLinkDisplayMeta> {
   const map = new Map<string, RatePlanLinkDisplayMeta>();
 
@@ -61,9 +97,9 @@ export function buildRatePlanLinkMetaMap(
   };
 
   for (const plan of hotelRatePlans) {
-    if (!isSlaveLinkedRatePlan(plan)) continue;
+    if (!isSlaveLinkedRatePlan(plan, customerType)) continue;
 
-    const master = plan.ratePlanLink?.masters?.[0];
+    const master = getLinkedMasterForCustomerType(plan, customerType);
     const meta: RatePlanLinkDisplayMeta = {
       isSlave: true,
       masterLabel: master ? formatLinkedMasterLabel(master) : null,

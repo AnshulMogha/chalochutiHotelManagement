@@ -45,6 +45,10 @@ export interface ScopedRestrictionDay {
   maxStay: number | null;
   cta: boolean | null;
   ctd: boolean | null;
+  sellStatus: string | null;
+  cutoffType: InventoryCutoffType | null;
+  cutoffHours: number | null;
+  bookingCutoffTime: string | null;
 }
 
 export interface InventoryRoom {
@@ -135,6 +139,8 @@ export interface RatePlanLinkPeer {
   adjustmentValue: number;
   linkExtraGuestRates: boolean;
   copyRestrictions: boolean;
+  /** RETAIL / AGENT / PACKAGE — this link only applies to that channel. */
+  customerType?: string;
 }
 
 export interface RatePlanLinkInfo {

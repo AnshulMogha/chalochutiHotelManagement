@@ -74,12 +74,15 @@ export function Topbar({ onSidebarToggle, isSidebarOpen = true }: TopbarProps) {
   const isBulkUpdateRatesPage = location.pathname === "/rates/bulk-update";
   const isBulkUpdateRestrictionsPage =
     location.pathname === "/restrictions/bulk-update";
+  const isRestrictionsPage =
+    location.pathname === ROUTES.ROOM_INVENTORY.RESTRICTIONS;
   const isInventoryPage =
     isRoomInventoryPage ||
     isRatePlanPage ||
     isBulkUpdateInventoryPage ||
     isBulkUpdateRatesPage ||
-    isBulkUpdateRestrictionsPage;
+    isBulkUpdateRestrictionsPage ||
+    isRestrictionsPage;
 
   // Check promotions pages
   const isPromotionsListPage = location.pathname === ROUTES.PROMOTIONS.LIST;

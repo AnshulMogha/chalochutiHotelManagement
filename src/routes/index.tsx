@@ -110,6 +110,9 @@ const BulkUpdateRatesPage = lazy(
 const BulkUpdateRestrictionsPage = lazy(
   () => import("../features/inventory/pages/BulkUpdateRestrictionsPage"),
 );
+const RestrictionsPage = lazy(
+  () => import("../features/inventory/pages/RestrictionsPage"),
+);
 const BulkUpdateInventoryPage = lazy(
   () => import("../features/inventory/pages/BulkUpdateInventoryPage"),
 );
@@ -532,6 +535,10 @@ export const routes: RouteObject[] = [
       {
         path: "restrictions/bulk-update",
         element: <BulkUpdateRestrictionsPage />,
+      },
+      {
+        path: "inventory/restrictions",
+        element: <RestrictionsPage />,
       },
       {
         path: "team/users/:userId/hotels",

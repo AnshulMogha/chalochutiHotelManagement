@@ -552,8 +552,12 @@ export default function BulkUpdateRatesPage() {
     for (const [roomUuid, numericRoomId] of Object.entries(roomIdMapping)) {
       roomUuidByNumericId[numericRoomId] = roomUuid;
     }
-    return buildRatePlanLinkMetaMap(hotelRatePlans, roomUuidByNumericId);
-  }, [hotelRatePlans, roomIdMapping]);
+    return buildRatePlanLinkMetaMap(
+      hotelRatePlans,
+      roomUuidByNumericId,
+      customerType,
+    );
+  }, [hotelRatePlans, roomIdMapping, customerType]);
 
   useEffect(() => {
     setExpandedRatePlans((prev) => {

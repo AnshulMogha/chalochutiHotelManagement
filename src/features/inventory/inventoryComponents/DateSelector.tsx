@@ -21,6 +21,7 @@ interface DateSelectorProps {
   /** Shown under "Channel Segment" (B2C / MYBIZZ / B2B from inventory tabs). */
   channelSegmentLabel?: string;
   rightAction?: ReactNode;
+  compact?: boolean;
 }
 
 export const DateSelector = ({
@@ -29,6 +30,7 @@ export const DateSelector = ({
   onActiveDateChange,
   channelSegmentLabel,
   rightAction,
+  compact = false,
 }: DateSelectorProps) => {
   const today = startOfToday();
   const dateInputRef = useRef<HTMLInputElement | null>(null);
@@ -76,7 +78,7 @@ export const DateSelector = ({
 
   return (
     // UI ENHANCEMENT: Improved shadow and spacing
-    <div className="mb-6 bg-white rounded-lg border border-gray-200 shadow-md overflow-hidden">
+    <div className={`${compact ? "mb-0" : "mb-6"} bg-white rounded-lg border border-gray-200 shadow-md overflow-hidden`}>
       {/* Top Control Bar - UI ENHANCEMENT: Better padding and spacing */}
       <div className="flex justify-between items-center px-6 py-5 bg-gradient-to-r from-gray-50 to-white">
         <div className="flex flex-col gap-1">

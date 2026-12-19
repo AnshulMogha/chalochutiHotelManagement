@@ -24,6 +24,7 @@ import {
   RestrictionScopeBadges,
   RestrictionScopeLegend,
 } from './RestrictionScopeBadges';
+import { ScopedRestrictionRows } from './ScopedRestrictionRows';
 import { ChevronDown, ChevronRight } from 'lucide-react';
 
 /* ----------------------------------
@@ -212,10 +213,10 @@ interface RoomTypesGridProps {
     number,
     Record<string, import("../type").ScopedRestrictionDay>
   >;
-  /** Rate-plan-scope values keyed by ratePlanId → date. */
-  ratePlanRestrictionByPlanDate?: Record<
+  /** Rate-plan-scope values keyed by roomId → ratePlanId → date. */
+  ratePlanRestrictionByRoomPlanDate?: Record<
     number,
-    Record<string, import("../type").ScopedRestrictionDay>
+    Record<number, Record<string, import("../type").ScopedRestrictionDay>>
   >;
 }
 
@@ -253,7 +254,7 @@ export const RoomTypesGrid = ({
   restrictionScopesByDate = {},
   hotelRestrictionByDate = {},
   roomRestrictionByRoomDate = {},
-  ratePlanRestrictionByPlanDate = {},
+  ratePlanRestrictionByRoomPlanDate = {},
 }: RoomTypesGridProps) => {
   // Track local input values as strings: key = `${roomId}-${dateStr}`
   const [localValues, setLocalValues] = useState<Map<string, string>>(new Map());
@@ -503,10 +504,14 @@ export const RoomTypesGrid = ({
     return typeof value === "boolean" ? value : null;
   };
 
-  const getCommonInventoryDay = (dateStr: string): InventoryDay | undefined =>
-    firstRoom?.days.find((day) => day.date === dateStr);
+  const getHotelRestrictionDay = (dateStr: string) =>
+    hotelRestrictionByDate[dateStr];
 
-  const formatCutoffDetailLine = (day: InventoryDay): string | null => {
+  const formatCutoffDetailLine = (day: {
+    cutoffType?: InventoryDay["cutoffType"] | null;
+    cutoffHours?: number | null;
+    bookingCutoffTime?: string | null;
+  }): string | null => {
     if (!day.cutoffType) return null;
 
     const parts: string[] = [];
@@ -591,7 +596,7 @@ export const RoomTypesGrid = ({
                   Applied scopes
                 </span>
                 <span className="text-[10px] text-slate-500 font-medium">
-                  Scopes present that night · values below are hotel only
+                  Scopes present that night · hotel, room, and rate-plan values stay on their own rows
                 </span>
               </div>
             </div>
@@ -614,10 +619,10 @@ export const RoomTypesGrid = ({
           </div>
 
           <div
-            className="grid border-t border-b border-slate-200 bg-blue-50/50 hover:bg-blue-50/70 transition-colors duration-150"
+            className="grid border-t border-b border-slate-200 bg-white"
             style={{ gridTemplateColumns: `280px repeat(${dates.length}, 1fr)` }}
           >
-            <div className="flex items-center gap-3 px-6 py-4 border-r border-slate-300 bg-blue-100/50">
+            <div className="flex items-center gap-3 px-6 py-4 border-r border-slate-200 bg-white">
               <div className="flex items-center justify-center w-8 h-8 rounded-full bg-amber-50 text-amber-600">
                 <span className="text-xs font-bold">M</span>
               </div>
@@ -723,10 +728,10 @@ export const RoomTypesGrid = ({
           </div>
 
           <div
-            className="grid border-t border-slate-300 bg-blue-50/50 hover:bg-blue-50/70 transition-colors duration-150"
+            className="grid border-t border-slate-200 bg-white"
             style={{ gridTemplateColumns: `280px repeat(${dates.length}, 1fr)` }}
           >
-            <div className="flex items-center gap-3 px-6 py-4 border-r border-slate-300 bg-blue-100/50">
+            <div className="flex items-center gap-3 px-6 py-4 border-r border-slate-200 bg-white">
               <div className="flex items-center justify-center w-8 h-8 rounded-full bg-purple-50 text-purple-600">
                 <span className="text-xs font-bold">M</span>
               </div>
@@ -833,10 +838,10 @@ export const RoomTypesGrid = ({
 
           {/* Booking cutoff (from inventory calendar API) */}
           <div
-            className="grid border-t border-slate-300 bg-blue-50/50 hover:bg-blue-50/70 transition-colors duration-150"
+            className="grid border-t border-slate-200 bg-white"
             style={{ gridTemplateColumns: `280px repeat(${dates.length}, 1fr)` }}
           >
-            <div className="flex items-center gap-3 px-6 py-4 border-r border-slate-300 bg-blue-100/50">
+            <div className="flex items-center gap-3 px-6 py-4 border-r border-slate-200 bg-white">
               <div className="flex items-center justify-center w-8 h-8 rounded-full bg-indigo-50 text-indigo-600">
                 <span className="text-xs font-bold">T</span>
               </div>
@@ -850,19 +855,19 @@ export const RoomTypesGrid = ({
             {dates.map((date, i) => {
               const isSelected = isSameDay(date, activeDate);
               const dateStr = format(date, "yyyy-MM-dd");
-              const inventoryDay = getCommonInventoryDay(dateStr);
-              const cutoffConfigured = inventoryDay
-                ? isInventoryCutoffConfigured(inventoryDay.cutoffType)
+              const hotelDay = getHotelRestrictionDay(dateStr);
+              const cutoffConfigured = hotelDay
+                ? isInventoryCutoffConfigured(hotelDay.cutoffType)
                 : false;
-              const cutoffLabel = inventoryDay
+              const cutoffLabel = hotelDay
                 ? formatInventoryCutoffDisplay(
-                    inventoryDay.cutoffType,
-                    inventoryDay.cutoffHours,
-                    inventoryDay.bookingCutoffTime,
+                    hotelDay.cutoffType,
+                    hotelDay.cutoffHours,
+                    hotelDay.bookingCutoffTime,
                   )
                 : "--";
-              const cutoffDetail = inventoryDay
-                ? formatCutoffDetailLine(inventoryDay)
+              const cutoffDetail = hotelDay
+                ? formatCutoffDetailLine(hotelDay)
                 : null;
 
               return (
@@ -901,10 +906,10 @@ export const RoomTypesGrid = ({
 
           {/* CTA Row */}
           <div
-            className="grid border-t border-slate-300 bg-blue-50/50 hover:bg-blue-50/70 transition-colors duration-150"
+            className="grid border-t border-slate-200 bg-white"
             style={{ gridTemplateColumns: `280px repeat(${dates.length}, 1fr)` }}
           >
-            <div className="flex items-center gap-3 px-6 py-4 border-r border-slate-300 bg-blue-100/50">
+            <div className="flex items-center gap-3 px-6 py-4 border-r border-slate-200 bg-white">
               <div className="flex items-center justify-center w-8 h-8 rounded-full bg-cyan-50 text-cyan-600">
                 <span className="text-xs font-bold">C</span>
               </div>
@@ -927,8 +932,7 @@ export const RoomTypesGrid = ({
                 activeRestrictionEdit?.date === dateStr;
               const canEdit =
                 Boolean(firstRoom) && isSelected && (!isLocked || isThisCellEdited);
-              const displayValue =
-                ctaValue ?? false;
+              const displayValue = ctaValue === true;
 
               return (
                 <div
@@ -956,7 +960,7 @@ export const RoomTypesGrid = ({
                         : "bg-slate-100 border-slate-200 text-slate-400 cursor-not-allowed"
                     }`}
                   >
-                    {displayValue ? "Yes" : "No"}
+                    {ctaValue === null ? "—" : displayValue ? "Yes" : "No"}
                   </button>
                   <div className="mt-2.5 h-[14px]" aria-hidden="true" />
                 </div>
@@ -966,10 +970,10 @@ export const RoomTypesGrid = ({
 
           {/* CTD Row */}
           <div
-            className="grid border-t border-slate-300 bg-blue-50/50 hover:bg-blue-50/70 transition-colors duration-150"
+            className="grid border-t border-slate-200 bg-white"
             style={{ gridTemplateColumns: `280px repeat(${dates.length}, 1fr)` }}
           >
-            <div className="flex items-center gap-3 px-6 py-4 border-r border-slate-300 bg-blue-100/50">
+            <div className="flex items-center gap-3 px-6 py-4 border-r border-slate-200 bg-white">
               <div className="flex items-center justify-center w-8 h-8 rounded-full bg-teal-50 text-teal-600">
                 <span className="text-xs font-bold">C</span>
               </div>
@@ -992,8 +996,7 @@ export const RoomTypesGrid = ({
                 activeRestrictionEdit?.date === dateStr;
               const canEdit =
                 Boolean(firstRoom) && isSelected && (!isLocked || isThisCellEdited);
-              const displayValue =
-                ctdValue ?? false;
+              const displayValue = ctdValue === true;
 
               return (
                 <div
@@ -1021,7 +1024,7 @@ export const RoomTypesGrid = ({
                         : "bg-slate-100 border-slate-200 text-slate-400 cursor-not-allowed"
                     }`}
                   >
-                    {displayValue ? "Yes" : "No"}
+                    {ctdValue === null ? "—" : displayValue ? "Yes" : "No"}
                   </button>
                   <div className="mt-2.5 h-[14px]" aria-hidden="true" />
                 </div>
@@ -1037,15 +1040,6 @@ export const RoomTypesGrid = ({
       {/* Room Rows */}
       {rooms.map((room, roomIndex) => {
         const theme = ROOM_THEMES[roomIndex % ROOM_THEMES.length];
-        const inventoryDaysByDate = room.days.reduce<
-          Record<string, { minStay: number | null; maxStay: number | null }>
-        >((acc, day) => {
-          acc[day.date] = {
-            minStay: day.minStay ?? null,
-            maxStay: day.maxStay ?? null,
-          };
-          return acc;
-        }, {});
 
         return (
         <Fragment key={room.roomId}>
@@ -1062,7 +1056,15 @@ export const RoomTypesGrid = ({
               type="button"
               onClick={() => onToggleExpand(room.roomId)}
               className="mt-0.5 shrink-0 w-7 h-7 flex items-center justify-center rounded-full bg-white border border-slate-200 text-slate-600 hover:bg-slate-50 hover:border-slate-300 transition-colors"
-              aria-label={expandedRoomIds.has(room.roomId) ? "Collapse rate plans" : "Expand rate plans"}
+              aria-label={
+                expandedRoomIds.has(room.roomId)
+                  ? showCommonRestrictions
+                    ? "Collapse room restrictions"
+                    : "Collapse rate plans"
+                  : showCommonRestrictions
+                    ? "Expand room restrictions"
+                    : "Expand rate plans"
+              }
             >
               {expandedRoomIds.has(room.roomId) ? (
                 <ChevronDown className="w-4 h-4" />
@@ -1076,8 +1078,17 @@ export const RoomTypesGrid = ({
             </span>
           </div>
 
-          {/* Data Columns */}
-          {dates.map((date) => {
+          {/* Data Columns — inventory counts stay hidden in restriction view */}
+          {showCommonRestrictions
+            ? dates.map((date) => (
+                <div
+                  key={`rest-room-${room.roomId}-${format(date, "yyyy-MM-dd")}`}
+                  className={`border-r border-slate-200 last:border-r-0 ${
+                    isSameDay(date, activeDate) ? getSelectedColumnBg(date) : ""
+                  }`}
+                />
+              ))
+            : dates.map((date) => {
             const dateStr = format(date, 'yyyy-MM-dd');
             const dayData = room.days.find((d: { date: string }) => d.date === dateStr);
             const isColumnSelected = isSameDay(date, activeDate);
@@ -1466,58 +1477,22 @@ export const RoomTypesGrid = ({
           })}
         </div>
 
-        {showCommonRestrictions && (
-          <div
-            className={`grid border-t border-amber-200/80 bg-amber-50/40 ${theme.expandedBg}`}
-            style={{ gridTemplateColumns: `280px repeat(${dates.length}, 1fr)` }}
-          >
-            <div className="flex items-center gap-2 px-5 py-3 border-r border-amber-200/80">
-              <span className="inline-flex h-4 min-w-4 items-center justify-center rounded border bg-amber-100 text-amber-900 border-amber-200 text-[9px] font-bold">
-                R
-              </span>
-              <div className="flex flex-col min-w-0">
-                <span className="text-xs font-semibold text-slate-800">
-                  Room restrictions
-                </span>
-                <span className="text-[10px] text-slate-500">
-                  Room scope · edit via Bulk Restrictions
-                </span>
-              </div>
-            </div>
-            {dates.map((date, i) => {
-              const dateStr = format(date, "yyyy-MM-dd");
-              const day = roomRestrictionByRoomDate[room.roomId]?.[dateStr];
-              const isSelected = isSameDay(date, activeDate);
-              const parts: string[] = [];
-              if (day?.minStay != null) parts.push(`Min ${day.minStay}`);
-              if (day?.maxStay != null) parts.push(`Max ${day.maxStay}`);
-              if (day?.cta === true) parts.push("CTA");
-              if (day?.ctd === true) parts.push("CTD");
-              return (
-                <div
-                  key={`room-rest-${room.roomId}-${i}`}
-                  className={`border-r border-amber-200/60 last:border-r-0 px-2 py-3 flex flex-col items-center justify-center text-center ${
-                    isSelected ? getSelectedColumnBg(date) : ""
-                  }`}
-                >
-                  {parts.length > 0 ? (
-                    <span className="text-[10px] font-semibold text-amber-900 leading-snug">
-                      {parts.join(" · ")}
-                    </span>
-                  ) : (
-                    <span className="text-[10px] font-medium uppercase tracking-wide text-slate-400">
-                      Not set
-                    </span>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        )}
-
-        {/* Expanded Content: rate plans (+ rate-plan scope restrictions when viewing) */}
+        {/* Expanded Content: room restrictions, then rate plans */}
         {expandedRoomIds.has(room.roomId) && (
-          <div className={`border-t border-slate-200 border-l-4 ${theme.accent} ${theme.expandedBg} relative z-0`}>
+          <>
+        {showCommonRestrictions && (
+          <ScopedRestrictionRows
+            dates={dates}
+            activeDate={activeDate}
+            title={`Room restrictions · ${room.roomName}`}
+            subtitle="Room scope only · edit via Bulk Restrictions"
+            badge="R"
+            badgeClassName="bg-amber-100 text-amber-900 border-amber-200"
+            getDay={(dateStr) => roomRestrictionByRoomDate[room.roomId]?.[dateStr]}
+            getSelectedColumnBg={getSelectedColumnBg}
+          />
+        )}
+          <div className={`border-t border-slate-200 border-l-4 ${theme.accent} ${showCommonRestrictions ? "bg-white" : theme.expandedBg} relative z-0`}>
             <div className="flex items-center gap-2 px-5 pt-3 pb-1">
               <span className={`shrink-0 w-2 h-2 rounded-full ${theme.dot}`} aria-hidden="true" />
               <span className={`text-[11px] font-semibold uppercase tracking-wide px-2 py-0.5 rounded-full border ${theme.chip}`}>
@@ -1549,9 +1524,10 @@ export const RoomTypesGrid = ({
                 calendarIsLinkEnable={calendarIsLinkEnable}
                 hotelId={hotelId}
                 inventorySection="room-types"
-                inventoryDaysByDate={inventoryDaysByDate}
                 hideRestrictions={!showCommonRestrictions}
-                ratePlanRestrictionByPlanDate={ratePlanRestrictionByPlanDate}
+                ratePlanRestrictionByRoomPlanDate={
+                  ratePlanRestrictionByRoomPlanDate
+                }
                 restrictionsReadOnly={showCommonRestrictions}
               />
             ) : (
@@ -1560,6 +1536,7 @@ export const RoomTypesGrid = ({
               </div>
             )}
           </div>
+          </>
         )}
         </Fragment>
       )})}
