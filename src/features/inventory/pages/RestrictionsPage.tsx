@@ -134,6 +134,7 @@ export default function RestrictionsPage() {
       const message =
         error instanceof Error ? error.message : "Failed to update restriction";
       showToast(message, "error");
+      throw error;
     } finally {
       setSavingKey(null);
     }
@@ -151,9 +152,9 @@ export default function RestrictionsPage() {
   }
 
   return (
-    <div className="w-full min-h-full bg-slate-100 px-6 py-5">
-      <div className="max-w-[1400px] mx-auto">
-        <div className="flex items-center justify-between gap-3 mb-4">
+    <div className="flex h-full min-h-0 w-full flex-col overflow-hidden bg-slate-100 px-6 py-5">
+      <div className="mx-auto flex h-full min-h-0 w-full max-w-[1400px] flex-col">
+        <div className="mb-4 flex shrink-0 items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <button
               type="button"
@@ -214,27 +215,29 @@ export default function RestrictionsPage() {
         </div>
 
         {isReadOnly && (
-          <div className="mb-4 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+          <div className="mb-4 shrink-0 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
             You have view-only access for Rate & Inventory.
           </div>
         )}
 
         {loading ? (
-          <div className="flex items-center justify-center py-16 text-sm text-slate-500">
+          <div className="flex flex-1 items-center justify-center py-16 text-sm text-slate-500">
             Loading restrictions...
           </div>
         ) : (
-          <RestrictionSplitPanel
-            rooms={rooms}
-            rateRooms={rateRooms}
-            nights={nights}
-            dates={dates}
-            selected={selected}
-            onSelect={setSelected}
-            canEdit={!isReadOnly}
-            savingKey={savingKey}
-            onPatchDay={handlePatchDay}
-          />
+          <div className="min-h-0 flex-1 overflow-hidden">
+            <RestrictionSplitPanel
+              rooms={rooms}
+              rateRooms={rateRooms}
+              nights={nights}
+              dates={dates}
+              selected={selected}
+              onSelect={setSelected}
+              canEdit={!isReadOnly}
+              savingKey={savingKey}
+              onPatchDay={handlePatchDay}
+            />
+          </div>
         )}
       </div>
 

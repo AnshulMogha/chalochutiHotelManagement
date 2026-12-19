@@ -61,6 +61,7 @@ import {
   LINKED_SLAVE_RATE_TOOLTIP,
   formatLinkedMasterLabel,
   formatRatePlanLinkAdjustment,
+  getLinkedMasterForCustomerType,
   isSlaveLinkedRatePlan,
 } from "../utils/ratePlanLinkHelpers";
 import type { ChildAgePolicyResponse } from "@/features/admin/services/adminService";
@@ -217,8 +218,9 @@ function isRateCellEditable(
   isSelected: boolean,
   isLocked: boolean,
   isThisCellEdited: boolean,
+  customerType: string,
 ): boolean {
-  if (isSlaveLinkedRatePlan(ratePlan)) return false;
+  if (isSlaveLinkedRatePlan(ratePlan, customerType)) return false;
   return isSelected && (!isLocked || isThisCellEdited);
 }
 
@@ -786,8 +788,14 @@ export const RatePlansGrid = ({
 
                 const isLastRatePlan =
                   ratePlanIndex === room.ratePlans.length - 1;
-                const isSlaveLinked = isSlaveLinkedRatePlan(ratePlan);
-                const linkedMaster = ratePlan.ratePlanLink?.masters?.[0];
+                const isSlaveLinked = isSlaveLinkedRatePlan(
+                  ratePlan,
+                  customerType,
+                );
+                const linkedMaster = getLinkedMasterForCustomerType(
+                  ratePlan,
+                  customerType,
+                );
 
                 return (
                   <div
@@ -1031,6 +1039,7 @@ export const RatePlansGrid = ({
                           isSelected,
                           isLocked,
                           isThisCellEdited,
+                          customerType,
                         );
 
                         const hasRate = baseRate > 0;
@@ -1262,6 +1271,7 @@ export const RatePlansGrid = ({
                             isSelected,
                             isLocked,
                             isThisCellEdited,
+                            customerType,
                           );
 
                           const hasRate =
@@ -1631,6 +1641,7 @@ export const RatePlansGrid = ({
                               isSelected,
                               isLocked,
                               isThisCellEdited,
+                              customerType,
                             );
 
                             return (
@@ -1860,6 +1871,7 @@ export const RatePlansGrid = ({
                                 isSelected,
                                 isLocked,
                                 isThisCellEdited,
+                                customerType,
                               );
 
                               return (

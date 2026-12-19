@@ -120,6 +120,7 @@ export function RestrictionsSplitView({
       const message =
         error instanceof Error ? error.message : "Failed to update restriction";
       showToast(message, "error");
+      throw error;
     } finally {
       setSavingKey(null);
     }
@@ -127,13 +128,14 @@ export function RestrictionsSplitView({
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center py-12">
+      <div className="flex h-full items-center justify-center py-12">
         <span className="text-sm text-slate-500">Loading restrictions...</span>
       </div>
     );
   }
 
   return (
+    <div className="h-full min-h-0 overflow-hidden">
     <RestrictionSplitPanel
       rooms={rooms}
       rateRooms={rateRooms}
@@ -145,5 +147,6 @@ export function RestrictionsSplitView({
       savingKey={savingKey}
       onPatchDay={handlePatchDay}
     />
+    </div>
   );
 }

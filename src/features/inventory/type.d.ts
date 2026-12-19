@@ -139,6 +139,8 @@ export interface RatePlanLinkPeer {
   adjustmentValue: number;
   linkExtraGuestRates: boolean;
   copyRestrictions: boolean;
+  /** RETAIL / AGENT / PACKAGE — this link only applies to that channel. */
+  customerType?: string;
 }
 
 export interface RatePlanLinkInfo {

@@ -1269,7 +1269,13 @@ export default function Layout() {
   };
 
   return (
-    <div className="w-full h-full bg-slate-100 pb-24 overflow-x-auto">
+    <div
+      className={`h-full w-full bg-slate-100 ${
+        showCommonRestrictions
+          ? "flex min-h-0 flex-col overflow-hidden pb-4"
+          : "overflow-x-auto pb-24"
+      }`}
+    >
       {isReadOnly && (
         <div className="max-w-450 mx-auto px-6 pt-4">
           <div className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
@@ -1277,17 +1283,32 @@ export default function Layout() {
           </div>
         </div>
       )}
-      <div className="max-w-450 mx-auto">
-        <div className="flex pt-3 px-6">
-          <div className="flex-1">
+      <div
+        className={`mx-auto max-w-450 ${
+          showCommonRestrictions ? "flex min-h-0 w-full flex-1 flex-col" : ""
+        }`}
+      >
+        <div
+          className={`flex px-6 pt-3 ${
+            showCommonRestrictions ? "min-h-0 flex-1" : ""
+          }`}
+        >
+          <div
+            className={`flex-1 ${
+              showCommonRestrictions ? "flex min-h-0 flex-col" : ""
+            }`}
+          >
+            <div className={showCommonRestrictions ? "shrink-0" : undefined}>
             <NavigationTabs
               tabs={TAB_OPTIONS}
               activeTab={activeTab}
               onTabChange={setActiveTab}
             />
+            </div>
 
-            <div className="pt-6 mb-4">
+            <div className={`${showCommonRestrictions ? "mb-0 pt-4 shrink-0" : "mb-4 pt-6"}`}>
               <DateSelector
+                compact={showCommonRestrictions}
                 baseDate={baseDate}
                 onBaseDateChange={setBaseDate}
                 onActiveDateChange={setActiveDate}
@@ -1397,7 +1418,7 @@ export default function Layout() {
             </div>
 
             {showCommonRestrictions && hotelId ? (
-              <div className="mt-4">
+              <div className="mt-4 min-h-0 flex-1 overflow-hidden">
                 <RestrictionsSplitView
                   hotelId={hotelId}
                   fromDate={fromDate}
