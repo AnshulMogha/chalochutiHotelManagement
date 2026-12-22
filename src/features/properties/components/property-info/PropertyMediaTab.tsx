@@ -13,6 +13,11 @@ import {
 import type { MediaTag } from "@/features/properties/components/steps/PhotosAndVideosStep/types";
 import { UploadModal } from "@/features/properties/components/steps/PhotosAndVideosStep/UploadModal";
 import {
+  hotelMediaInvalidSelectionMessage,
+  isAllowedHotelMediaImage,
+  isAllowedHotelMediaVideo,
+} from "@/features/properties/utils/hotelMediaUploadFormats";
+import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
@@ -216,17 +221,6 @@ export function PropertyMediaTab({
 
     const maxImageSize = 5 * 1024 * 1024;
     const maxVideoSize = 50 * 1024 * 1024;
-    const allowedImageMimeTypes = new Set([
-      "image/jpeg",
-      "image/jpg",
-      "image/png",
-      "image/webp",
-    ]);
-    const allowedVideoMimeTypes = new Set([
-      "video/mp4",
-      "video/webm",
-      "video/quicktime",
-    ]);
 
     if (files.length > MAX_FILES_PER_UPLOAD) {
       showToast(
@@ -238,33 +232,16 @@ export function PropertyMediaTab({
 
     // Validate files
     const validFiles = files.filter((file) => {
-      const isImage = file.type.startsWith("image/");
-      const isVideo = file.type.startsWith("video/");
-      const lowerName = file.name.toLowerCase();
-      const hasAllowedImageExt =
-        lowerName.endsWith(".jpg") ||
-        lowerName.endsWith(".jpeg") ||
-        lowerName.endsWith(".png") ||
-        lowerName.endsWith(".webp");
-      const hasAllowedVideoExt =
-        lowerName.endsWith(".mp4") ||
-        lowerName.endsWith(".webm") ||
-        lowerName.endsWith(".mov");
+      const isImage = isAllowedHotelMediaImage(file);
+      const isVideo = isAllowedHotelMediaVideo(file);
       if (!isImage && !isVideo) return false;
-      if (isImage && !(allowedImageMimeTypes.has(file.type) || hasAllowedImageExt))
-        return false;
-      if (isVideo && !(allowedVideoMimeTypes.has(file.type) || hasAllowedVideoExt))
-        return false;
       if (isImage && file.size > maxImageSize) return false;
       if (isVideo && file.size > maxVideoSize) return false;
       return true;
     });
 
     if (validFiles.length === 0) {
-      showToast(
-        `No valid files selected. Images: jpg/jpeg/png/webp up to 5 MB. Videos: mp4/webm/mov up to 50 MB. Max ${MAX_FILES_PER_UPLOAD} files per upload.`,
-        "error",
-      );
+      showToast(hotelMediaInvalidSelectionMessage(MAX_FILES_PER_UPLOAD), "error");
       return;
     }
 

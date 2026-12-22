@@ -10,6 +10,12 @@ import {
   shouldCompressHotelImage,
 } from "@/features/properties/utils/compressHotelImage";
 import { MAX_FILES_PER_UPLOAD } from "./constants";
+import {
+  HOTEL_MEDIA_FILE_INPUT_ACCEPT,
+  HOTEL_MEDIA_IMAGE_FORMATS_LABEL,
+  isAllowedHotelMediaImage,
+  isAllowedHotelMediaVideo,
+} from "@/features/properties/utils/hotelMediaUploadFormats";
 
 interface UploadModalProps {
   isOpen: boolean;
@@ -19,17 +25,6 @@ interface UploadModalProps {
 }
 
 const MAX_VIDEO_SIZE_BYTES = 50 * 1024 * 1024;
-const ALLOWED_IMAGE_MIME_TYPES = new Set([
-  "image/jpeg",
-  "image/jpg",
-  "image/png",
-  "image/webp",
-]);
-const ALLOWED_VIDEO_MIME_TYPES = new Set([
-  "video/mp4",
-  "video/webm",
-  "video/quicktime",
-]);
 
 type SelectedMedia = {
   key: string;
@@ -41,16 +36,6 @@ type SelectedMedia = {
 
 function fileKey(file: File) {
   return `${file.name}-${file.size}-${file.lastModified}`;
-}
-
-function isAllowedImageFile(file: File) {
-  const lower = file.name.toLowerCase();
-  const hasAllowedExt =
-    lower.endsWith(".jpg") ||
-    lower.endsWith(".jpeg") ||
-    lower.endsWith(".png") ||
-    lower.endsWith(".webp");
-  return ALLOWED_IMAGE_MIME_TYPES.has(file.type) || hasAllowedExt;
 }
 
 export function UploadModal({
@@ -126,26 +111,13 @@ export function UploadModal({
     }
 
     incomingFiles.forEach((file) => {
-      const isImage = file.type.startsWith("image/");
-      const isVideo = file.type.startsWith("video/");
-      const lower = file.name.toLowerCase();
-      const isAllowedVideoExt =
-        lower.endsWith(".mp4") ||
-        lower.endsWith(".webm") ||
-        lower.endsWith(".mov");
+      const isImage = isAllowedHotelMediaImage(file);
+      const isVideo = isAllowedHotelMediaVideo(file);
 
       if (!isImage && !isVideo) {
-        invalid.push(`${file.name}: unsupported file type`);
-        return;
-      }
-
-      if (isImage && !isAllowedImageFile(file)) {
-        invalid.push(`${file.name}: only jpg/jpeg/png/webp images are allowed`);
-        return;
-      }
-
-      if (isVideo && !(ALLOWED_VIDEO_MIME_TYPES.has(file.type) || isAllowedVideoExt)) {
-        invalid.push(`${file.name}: only mp4/webm/mov videos are allowed`);
+        invalid.push(
+          `${file.name}: unsupported file type (images: ${HOTEL_MEDIA_IMAGE_FORMATS_LABEL}; videos: mp4, webm, mov)`,
+        );
         return;
       }
 
@@ -315,7 +287,7 @@ export function UploadModal({
           <input
             ref={fileInputRef}
             type="file"
-            accept="image/*,video/*"
+            accept={HOTEL_MEDIA_FILE_INPUT_ACCEPT}
             multiple
             className="hidden"
             onChange={handleFileChange}
@@ -324,7 +296,7 @@ export function UploadModal({
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="rounded-lg border border-blue-100 bg-blue-50/80 px-3 py-2.5 text-xs text-blue-900">
               <p className="mb-1 font-semibold">Images</p>
-              <p className="text-blue-800">jpg, jpeg, png, webp</p>
+              <p className="text-blue-800">{HOTEL_MEDIA_IMAGE_FORMATS_LABEL}</p>
               <p className="mt-1 text-blue-700">
                 Min {imageMinOriginalSizeLabel()} each
               </p>
