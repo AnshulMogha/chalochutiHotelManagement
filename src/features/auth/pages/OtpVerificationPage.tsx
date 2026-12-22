@@ -5,8 +5,7 @@ import { authService } from "../services/authService";
 import { useAuth } from "@/hooks";
 import { ArrowLeft, ArrowRight, Loader2, RefreshCw } from "lucide-react";
 import logo from "@/assets/chalochutti-logo.jpg";
-import type { ApiFailureResponse } from "@/services/api/types/api";
-import type { AxiosError } from "axios";
+import { getApiErrorMessage } from "@/lib/apiErrorMessage";
 
 export default function OtpVerificationPage() {
   const [otp, setOtp] = useState("");
@@ -64,11 +63,9 @@ export default function OtpVerificationPage() {
         setError("Invalid response from server. Please try again.");
       }
     } catch (err: unknown) {
-      const errorMessage =
-        err && typeof err === "object" && "message" in err
-          ? (err.message as string)
-          : "Failed to verify OTP. Please try again.";
-      setError(errorMessage);
+      setError(
+        getApiErrorMessage(err, "Failed to verify OTP. Please try again."),
+      );
     } finally {
       setIsLoading(false);
     }
@@ -91,10 +88,8 @@ export default function OtpVerificationPage() {
       setOtp("");
       setError("");
     } catch (err: unknown) {
-      const error = err as AxiosError<ApiFailureResponse>;
       setError(
-        error.response?.data.message ||
-          "Failed to resend OTP. Please try again."
+        getApiErrorMessage(err, "Failed to resend OTP. Please try again."),
       );
     } finally {
       setIsLoading(false);
