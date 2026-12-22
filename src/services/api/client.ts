@@ -14,6 +14,10 @@ import {
   isHotelOwner,
 } from "@/constants/roles";
 import { getStoredUserProfile } from "@/lib/userProfileStorage";
+import {
+  MIS_REPORT_API_TIMEOUT_MS,
+  requestNeedsMisReportTimeout,
+} from "@/features/reports/misReportApiTimeout";
 
 // Base URL
 const API_BASE_URL =
@@ -137,6 +141,13 @@ export class ApiClient {
 
       if (token && !isRefreshTokenRequest(config.url)) {
         config.headers.Authorization = `Bearer ${token}`;
+      }
+
+      if (
+        config.timeout == null &&
+        requestNeedsMisReportTimeout(config.url)
+      ) {
+        config.timeout = MIS_REPORT_API_TIMEOUT_MS;
       }
 
       // Enforce view-only mode for non-owner/non-super-admin users on mapped modules.

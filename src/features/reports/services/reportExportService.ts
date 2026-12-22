@@ -1,3 +1,4 @@
+import { MIS_REPORT_API_TIMEOUT_MS } from "@/features/reports/misReportApiTimeout";
 import { apiClient } from "@/services/api/client";
 import type { ApiSuccessResponse } from "@/services/api/types";
 
@@ -83,6 +84,7 @@ export async function downloadReportExportFile(
 ): Promise<void> {
   const blob = await apiClient.get<Blob>(downloadUrl, {
     responseType: "blob",
+    timeout: MIS_REPORT_API_TIMEOUT_MS,
   });
   triggerBlobDownload(blob, fileName);
 }
@@ -98,13 +100,13 @@ export async function pollReportExportJob(
   options?: { intervalMs?: number; maxWaitMs?: number },
 ): Promise<ExportJobPayload> {
   const intervalMs = options?.intervalMs ?? 5000;
-  const maxWaitMs = options?.maxWaitMs ?? 300_000;
+  const maxWaitMs = options?.maxWaitMs ?? MIS_REPORT_API_TIMEOUT_MS;
   const startedAt = Date.now();
 
   while (true) {
     const response = await apiClient.get<
       ApiSuccessResponse<ExportJobPayload> | ExportJobPayload
-    >(statusUrl);
+    >(statusUrl, { timeout: MIS_REPORT_API_TIMEOUT_MS });
     const job = normalizeExportJob(unwrapPayload(response));
     onStatus?.(job.status);
 
@@ -136,7 +138,7 @@ export async function runReportExportJob(options: {
 }): Promise<void> {
   const startResponse = await apiClient.post<
     ApiSuccessResponse<ExportJobPayload> | ExportJobPayload
-  >(options.startUrl);
+  >(options.startUrl, undefined, { timeout: MIS_REPORT_API_TIMEOUT_MS });
   const started = normalizeExportJob(unwrapPayload(startResponse));
   if (!started.jobId) {
     throw new Error("Export job id missing from response");
