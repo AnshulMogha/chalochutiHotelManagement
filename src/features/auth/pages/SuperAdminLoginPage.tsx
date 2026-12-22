@@ -5,8 +5,7 @@ import { authService } from "../services/authService";
 import logo from "@/assets/chalochutti-logo.jpg";
 import { ArrowRight, Loader2, Lock, Mail } from "lucide-react";
 import { emailSchema } from "@/shared/validation/email.schema";
-import { AxiosError } from "axios";
-import type { ApiFailureResponse } from "@/services/api/types/api";
+import { getApiErrorMessage } from "@/lib/apiErrorMessage";
 import { useAuth } from "@/hooks/useAuth";
 
 export default function SuperAdminLoginPage() {
@@ -75,15 +74,12 @@ export default function SuperAdminLoginPage() {
         setError("Invalid response from server. Please try again.");
       }
     } catch (err: unknown) {
-      const error = err as AxiosError<ApiFailureResponse>;
-      if (error.response?.data.statusCode === 500) {
-        setError("Something went wrong. Please try again.");
-      } else {
-        setError(
-          error.response?.data.message ||
-            "Failed to login. Please check your credentials."
-        );
-      }
+      setError(
+        getApiErrorMessage(
+          err,
+          "Failed to login. Please check your credentials.",
+        ),
+      );
     } finally {
       setIsLoading(false);
     }
